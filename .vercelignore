@@ -1,0 +1,25 @@
+# Secrets and local credentials — never deploy
+.env
+.env.*
+.qa-admin-password.txt
+
+# Local-only development files
+.server.log
+.git
+.next
+node_modules
+*.tsbuildinfo
+data/backups
+
+# Internal development work documents
+batch-2.md
+songies_hub_coding_agent_build_prompt.md
+songies_hub_next_batch_product_image_readiness.md
+songies_hub_product_and_service_intake_form.pdf
+
+# Raw owner photo originals: the media pipeline stores WebP derivatives
+# (uploads/**/*.webp) and only ever serves those keys, so the PNGs are
+# dead weight in a serverless bundle. They stay on the local machine.
+data/media/**/*.png
+data/*.db-shm
+data/*.db-wal

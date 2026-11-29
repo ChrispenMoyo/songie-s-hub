@@ -40,3 +40,6 @@ songies_hub_product_and_service_intake_form.pdf
 
 # typescript
 *.tsbuildinfo
+
+.vercel
+.env*
