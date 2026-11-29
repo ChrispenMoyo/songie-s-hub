@@ -10,8 +10,8 @@ export const metadata: Metadata = {
   alternates: { canonical: "/privacy" },
 };
 
-export default function PrivacyPage() {
-  const settings = getStoreSettings();
+export default async function PrivacyPage() {
+  const settings = await getStoreSettings();
   return (
     <Section labelledBy="privacy-heading">
       <div className="mx-auto max-w-2xl">

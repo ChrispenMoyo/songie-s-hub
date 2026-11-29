@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { parsePriceInput, formatMoney, centsToInput } from "../src/lib/money";
 import { slugify, findAvailableSlug, isSlug } from "../src/lib/slug";
 import { ulid } from "../src/lib/id";
-import { buildFtsMatchExpression } from "../src/lib/server/catalogue-queries";
+import { buildSearchTsQueryExpression } from "../src/lib/server/catalogue-queries";
 import { parseOptionsSyntax, formatOptionsSyntax } from "../src/lib/server/catalogue-admin";
 import { parseCartCookieUnsafe } from "./helpers";
 import {
@@ -60,11 +60,11 @@ test("slugify produces url-safe slugs", () => {
   assert.equal(slugify("!!!"), "");
 });
 
-test("findAvailableSlug avoids taken slugs", () => {
+test("findAvailableSlug avoids taken slugs", async () => {
   const taken = new Set(["perfume", "perfume-2"]);
-  assert.equal(findAvailableSlug("perfume", (slug) => taken.has(slug)), "perfume-3");
-  assert.equal(findAvailableSlug("fresh", (slug) => taken.has(slug)), "fresh");
-  assert.equal(findAvailableSlug("", () => false), "item");
+  assert.equal(await findAvailableSlug("perfume", async (slug) => taken.has(slug)), "perfume-3");
+  assert.equal(await findAvailableSlug("fresh", async (slug) => taken.has(slug)), "fresh");
+  assert.equal(await findAvailableSlug("", async () => false), "item");
 });
 
 test("isSlug accepts only well-formed slugs", () => {
@@ -84,13 +84,15 @@ test("ulid produces 26-char time-ordered ids", () => {
   assert.match(ulid(), /^[0-9A-HJKMNP-TV-Z]{26}$/);
 });
 
-/* ── Search match expression ─────────────────────────────────── */
+/* ── Search tsquery expression ────────────────────────────────── */
 
-test("buildFtsMatchExpression sanitises and prefixes terms", () => {
-  assert.equal(buildFtsMatchExpression("lavender perfume"), '"lavender"* "perfume"*');
-  assert.equal(buildFtsMatchExpression('  "quoted" OR stuff '), '"quoted"* "OR"* "stuff"*');
-  assert.equal(buildFtsMatchExpression("!!! ???"), null);
-  assert.equal(buildFtsMatchExpression("   "), null);
+test("buildSearchTsQueryExpression sanitises and prefixes terms", () => {
+  assert.equal(buildSearchTsQueryExpression("lavender perfume"), "lavender:* & perfume:*");
+  assert.equal(buildSearchTsQueryExpression('  "quoted" OR stuff '), "quoted:* & OR:* & stuff:*");
+  assert.equal(buildSearchTsQueryExpression("!!! ???"), null);
+  assert.equal(buildSearchTsQueryExpression("   "), null);
+  // Single-character terms are dropped — they add noise, not recall.
+  assert.equal(buildSearchTsQueryExpression("a lavender"), "lavender:*");
 });
 
 /* ── Option syntax ───────────────────────────────────────────── */

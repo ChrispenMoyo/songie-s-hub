@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, lt, or } from "drizzle-orm";
-import type { Db } from "../db";
+import type { DbExecutor } from "../db";
 import { adminSessions, adminUsers } from "../db/schema";
 
 export const SESSION_COOKIE_NAME = "sh_admin_session";
@@ -24,37 +24,35 @@ export function isSessionTokenShape(value: string | undefined): value is string 
   return typeof value === "string" && TOKEN_PATTERN.test(value);
 }
 
-export function createSession(
-  db: Db,
+export async function createSession(
+  db: DbExecutor,
   input: { userId: number; userAgent: string | null; now?: Date },
-): { token: string; expiresAt: Date } {
+): Promise<{ token: string; expiresAt: Date }> {
   const token = randomBytes(32).toString("base64url");
   const now = input.now ?? new Date();
   const expiresAt = new Date(now.getTime() + SESSION_ABSOLUTE_MS);
-  db.insert(adminSessions)
-    .values({
-      id: hashToken(token),
-      userId: input.userId,
-      createdAt: now,
-      expiresAt,
-      lastSeenAt: now,
-      userAgent: input.userAgent?.slice(0, 300) ?? null,
-    })
-    .run();
+  await db.insert(adminSessions).values({
+    id: hashToken(token),
+    userId: input.userId,
+    createdAt: now,
+    expiresAt,
+    lastSeenAt: now,
+    userAgent: input.userAgent?.slice(0, 300) ?? null,
+  });
   return { token, expiresAt };
 }
 
-export function findValidSession(
-  db: Db,
+export async function findValidSession(
+  db: DbExecutor,
   token: string,
   now: Date = new Date(),
-): { session: typeof adminSessions.$inferSelect; user: AdminUserRow } | null {
-  const row = db
+): Promise<{ session: typeof adminSessions.$inferSelect; user: AdminUserRow } | null> {
+  const rows = await db
     .select({ session: adminSessions, user: adminUsers })
     .from(adminSessions)
     .innerJoin(adminUsers, eq(adminSessions.userId, adminUsers.id))
-    .where(eq(adminSessions.id, hashToken(token)))
-    .get();
+    .where(eq(adminSessions.id, hashToken(token)));
+  const row = rows[0];
   if (!row) return null;
   if (row.session.expiresAt.getTime() <= now.getTime()) return null;
   if (row.session.lastSeenAt.getTime() + SESSION_IDLE_MS <= now.getTime()) return null;
@@ -63,21 +61,21 @@ export function findValidSession(
 }
 
 /** Sliding expiry. Cheap no-op when touched recently. */
-export function touchSession(db: Db, sessionId: string, now: Date = new Date()): void {
-  db.update(adminSessions)
+export async function touchSession(db: DbExecutor, sessionId: string, now: Date = new Date()): Promise<void> {
+  await db
+    .update(adminSessions)
     .set({ lastSeenAt: now })
-    .where(and(eq(adminSessions.id, sessionId), lt(adminSessions.lastSeenAt, new Date(now.getTime() - TOUCH_INTERVAL_MS))))
-    .run();
+    .where(and(eq(adminSessions.id, sessionId), lt(adminSessions.lastSeenAt, new Date(now.getTime() - TOUCH_INTERVAL_MS))));
 }
 
-export function deleteSession(db: Db, token: string): void {
-  db.delete(adminSessions).where(eq(adminSessions.id, hashToken(token))).run();
+export async function deleteSession(db: DbExecutor, token: string): Promise<void> {
+  await db.delete(adminSessions).where(eq(adminSessions.id, hashToken(token)));
 }
 
 /** Housekeeping; safe to call from any admin request. */
-export function deleteExpiredSessions(db: Db, now: Date = new Date()): void {
+export async function deleteExpiredSessions(db: DbExecutor, now: Date = new Date()): Promise<void> {
   const idleBefore = new Date(now.getTime() - SESSION_IDLE_MS);
-  db.delete(adminSessions)
-    .where(or(lt(adminSessions.expiresAt, now), lt(adminSessions.lastSeenAt, idleBefore)))
-    .run();
+  await db
+    .delete(adminSessions)
+    .where(or(lt(adminSessions.expiresAt, now), lt(adminSessions.lastSeenAt, idleBefore)));
 }

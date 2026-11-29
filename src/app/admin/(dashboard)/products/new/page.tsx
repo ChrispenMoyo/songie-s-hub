@@ -5,9 +5,9 @@ import { ProductForm } from "../product-form";
 export const dynamic = "force-dynamic";
 
 export default async function NewProductPage() {
-  const categories = listAllCategoriesForAdmin().map((category) => ({ id: category.id, name: category.name }));
-  const subcategories = listAllSubcategoriesForAdmin();
-  const settings = getStoreSettings();
+  const categories = (await listAllCategoriesForAdmin()).map((category) => ({ id: category.id, name: category.name }));
+  const subcategories = await listAllSubcategoriesForAdmin();
+  const settings = await getStoreSettings();
 
   return (
     <div>

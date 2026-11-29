@@ -32,8 +32,8 @@ export interface CategoryView {
   productCount: number;
 }
 
-export function listActiveProductCategories(): CategoryView[] {
-  const rows = getDb()
+export async function listActiveProductCategories(): Promise<CategoryView[]> {
+  const rows = await getDb()
     .select({
       id: categories.id,
       name: categories.name,
@@ -46,10 +46,9 @@ export function listActiveProductCategories(): CategoryView[] {
     .from(categories)
     .leftJoin(media, eq(categories.imageMediaId, media.id))
     .where(and(eq(categories.isActive, true), eq(categories.kind, "products")))
-    .orderBy(asc(categories.sortOrder), asc(categories.id))
-    .all();
+    .orderBy(asc(categories.sortOrder), asc(categories.id));
 
-  const counts = productCountsByCategory();
+  const counts = await productCountsByCategory();
   return rows.map((row) => ({
     id: row.id,
     name: row.name,
@@ -63,8 +62,8 @@ export function listActiveProductCategories(): CategoryView[] {
   }));
 }
 
-export function getCategoryBySlug(slug: string): CategoryView | null {
-  const row = getDb()
+export async function getCategoryBySlug(slug: string): Promise<CategoryView | null> {
+  const rows = await getDb()
     .select({
       id: categories.id,
       name: categories.name,
@@ -76,10 +75,10 @@ export function getCategoryBySlug(slug: string): CategoryView | null {
       isActive: categories.isActive,
     })
     .from(categories)
-    .where(eq(categories.slug, slug))
-    .get();
+    .where(eq(categories.slug, slug));
+  const row = rows[0];
   if (!row || !row.isActive || row.kind !== "products") return null;
-  const counts = productCountsByCategory();
+  const counts = await productCountsByCategory();
   return {
     id: row.id,
     name: row.name,
@@ -94,34 +93,33 @@ export function getCategoryBySlug(slug: string): CategoryView | null {
 }
 
 /** Old slug → category id, for 301 redirects after a rename. */
-export function findCategorySlugRedirect(oldSlug: string): number | null {
-  const row = getDb()
+export async function findCategorySlugRedirect(oldSlug: string): Promise<number | null> {
+  const rows = await getDb()
     .select({ entityId: slugRedirects.entityId })
     .from(slugRedirects)
-    .where(and(eq(slugRedirects.entity, "category"), eq(slugRedirects.oldSlug, oldSlug)))
-    .get();
-  return row?.entityId ?? null;
+    .where(and(eq(slugRedirects.entity, "category"), eq(slugRedirects.oldSlug, oldSlug)));
+  return rows[0]?.entityId ?? null;
 }
 
-export function getCategoryById(id: number) {
-  return getDb().select().from(categories).where(eq(categories.id, id)).get() ?? null;
+export async function getCategoryById(id: number) {
+  const rows = await getDb().select().from(categories).where(eq(categories.id, id));
+  return rows[0] ?? null;
 }
 
-export function listSubcategories(categoryId: number) {
+export async function listSubcategories(categoryId: number) {
   return getDb()
     .select()
     .from(subcategories)
     .where(and(eq(subcategories.categoryId, categoryId), eq(subcategories.isActive, true)))
-    .orderBy(asc(subcategories.sortOrder), asc(subcategories.id))
-    .all();
+    .orderBy(asc(subcategories.sortOrder), asc(subcategories.id));
 }
 
 /**
  * All active categories including the services one — used by homepage
  * sections that must show all four storefront destinations.
  */
-export function listActiveStorefrontCategories(): CategoryView[] {
-  const rows = getDb()
+export async function listActiveStorefrontCategories(): Promise<CategoryView[]> {
+  const rows = await getDb()
     .select({
       id: categories.id,
       name: categories.name,
@@ -134,10 +132,9 @@ export function listActiveStorefrontCategories(): CategoryView[] {
     .from(categories)
     .leftJoin(media, eq(categories.imageMediaId, media.id))
     .where(eq(categories.isActive, true))
-    .orderBy(asc(categories.sortOrder), asc(categories.id))
-    .all();
+    .orderBy(asc(categories.sortOrder), asc(categories.id));
 
-  const counts = productCountsByCategory();
+  const counts = await productCountsByCategory();
   return rows.map((row) => ({
     id: row.id,
     name: row.name,
@@ -151,13 +148,12 @@ export function listActiveStorefrontCategories(): CategoryView[] {
   }));
 }
 
-function productCountsByCategory(): Map<number, number> {
-  const rows = getDb()
-    .select({ categoryId: products.categoryId, n: sql<number>`count(*)` })
+async function productCountsByCategory(): Promise<Map<number, number>> {
+  const rows = await getDb()
+    .select({ categoryId: products.categoryId, n: sql<number>`count(*)::int` })
     .from(products)
     .where(eq(products.isActive, true))
-    .groupBy(products.categoryId)
-    .all();
+    .groupBy(products.categoryId);
   return new Map(rows.map((row) => [row.categoryId, row.n]));
 }
 
@@ -200,15 +196,14 @@ function toCardView(row: ProductCardRow, image?: { url: string | null; alt: stri
   };
 }
 
-/** Primary image per product (lowest sort order, then lowest id). */
 /* ────────────────────────────────────────────────────────────────
  *  Shared helpers
  * ──────────────────────────────────────────────────────────────── */
 
-function primaryImagesFor(productIds: number[]): Map<number, { url: string; alt: string | null }> {
+async function primaryImagesFor(productIds: number[]): Promise<Map<number, { url: string; alt: string | null }>> {
   const map = new Map<number, { url: string; alt: string | null }>();
   if (productIds.length === 0) return map;
-  const rows = getDb()
+  const rows = await getDb()
     .select({
       productId: productImages.productId,
       storageKey: media.storageKey,
@@ -220,8 +215,7 @@ function primaryImagesFor(productIds: number[]): Map<number, { url: string; alt:
     .from(productImages)
     .innerJoin(media, eq(productImages.mediaId, media.id))
     .where(inArray(productImages.productId, productIds))
-    .orderBy(asc(productImages.productId), asc(productImages.sortOrder), asc(productImages.id))
-    .all();
+    .orderBy(asc(productImages.productId), asc(productImages.sortOrder), asc(productImages.id));
   for (const row of rows) {
     if (!map.has(row.productId)) {
       map.set(row.productId, { url: `/media/${row.storageKey}`, alt: row.placementAlt || row.alt });
@@ -230,8 +224,8 @@ function primaryImagesFor(productIds: number[]): Map<number, { url: string; alt:
   return map;
 }
 
-function decorateCards(rows: ProductCardRow[]): ProductCardView[] {
-  const images = primaryImagesFor(rows.map((row) => row.id));
+async function decorateCards(rows: ProductCardRow[]): Promise<ProductCardView[]> {
+  const images = await primaryImagesFor(rows.map((row) => row.id));
   return rows.map((row) => toCardView(row, images.get(row.id)));
 }
 
@@ -260,11 +254,11 @@ export interface CataloguePage {
 /** Column that sorts null (enquiry-only) prices last in price sorts. */
 function priceOrder(direction: "asc" | "desc"): SQL {
   return direction === "asc"
-    ? sql`${products.priceCents} is null, ${products.priceCents} asc`
-    : sql`${products.priceCents} is null desc, ${products.priceCents} desc`;
+    ? sql`${products.priceCents} asc nulls last`
+    : sql`${products.priceCents} desc nulls last`;
 }
 
-export function queryCatalogue(query: CatalogueQuery): CataloguePage {
+export async function queryCatalogue(query: CatalogueQuery): Promise<CataloguePage> {
   const db = getDb();
   const perPage = Math.min(Math.max(query.perPage ?? 12, 1), 48);
   const page = Math.max(query.page ?? 1, 1);
@@ -291,7 +285,7 @@ export function queryCatalogue(query: CatalogueQuery): CataloguePage {
     conditions.push(eq(products.isFeatured, true));
   }
 
-  const attributeConditions = attributeGroupConditions(query.attributeValueIds ?? []);
+  const attributeConditions = await attributeGroupConditions(query.attributeValueIds ?? []);
   conditions.push(...attributeConditions);
 
   const where = and(...conditions.filter((c): c is SQL => c !== undefined));
@@ -318,24 +312,24 @@ export function queryCatalogue(query: CatalogueQuery): CataloguePage {
     .leftJoin(subcategories, eq(products.subcategoryId, subcategories.id))
     .where(where);
 
-  const total = db
-    .select({ n: sql<number>`count(*)` })
+  const totalRows = await db
+    .select({ n: sql<number>`count(*)::int` })
     .from(products)
     .innerJoin(categoriesTable, eq(products.categoryId, categoriesTable.id))
     .leftJoin(subcategories, eq(products.subcategoryId, subcategories.id))
-    .where(where)
-    .get()?.n ?? 0;
+    .where(where);
 
-  const rows = base
+  const total = totalRows[0]?.n ?? 0;
+
+  const rows = await base
     .orderBy(...orderBy)
     .limit(perPage)
-    .offset((page - 1) * perPage)
-    .all();
+    .offset((page - 1) * perPage);
 
   const pageCount = Math.max(1, Math.ceil(total / perPage));
 
   return {
-    items: decorateCards(rows),
+    items: await decorateCards(rows),
     total,
     page: Math.min(page, pageCount),
     perPage,
@@ -347,14 +341,13 @@ export function queryCatalogue(query: CatalogueQuery): CataloguePage {
  * One condition per option group: at least one selected value inside that
  * group. Values not belonging to a live product in scope are ignored.
  */
-function attributeGroupConditions(valueIds: number[]): SQL[] {
+async function attributeGroupConditions(valueIds: number[]): Promise<SQL[]> {
   if (valueIds.length === 0) return [];
   const db = getDb();
-  const rows = db
+  const rows = await db
     .select({ id: productOptionValues.id, optionId: productOptionValues.optionId })
     .from(productOptionValues)
-    .where(inArray(productOptionValues.id, valueIds))
-    .all();
+    .where(inArray(productOptionValues.id, valueIds));
   if (rows.length === 0) return [];
 
   const byOption = new Map<number, number[]>();
@@ -375,14 +368,14 @@ function attributeGroupConditions(valueIds: number[]): SQL[] {
 }
 
 /** Distinct option groups with counts, for building the filter UI in a category scope. */
-export function attributeFilterGroups(categoryId?: number): AttributeFilterGroup[] {
+export async function attributeFilterGroups(categoryId?: number): Promise<AttributeFilterGroup[]> {
   const db = getDb();
   const scope = categoryId
-    ? sql`join products p on p.id = po.product_id and p.is_active = 1 and p.category_id = ${categoryId}`
-    : sql`join products p on p.id = po.product_id and p.is_active = 1`;
+    ? sql`join products p on p.id = po.product_id and p.is_active = true and p.category_id = ${categoryId}`
+    : sql`join products p on p.id = po.product_id and p.is_active = true`;
 
-  const rows = db.all<{ option_name: string; value_id: number; value: string; n: number }>(sql`
-    select po.name as option_name, pv.id as value_id, pv.value as value, count(*) as n
+  const rows = await db.execute<{ option_name: string; value_id: number; value: string; n: number }>(sql`
+    select po.name as option_name, pv.id as value_id, pv.value as value, count(*)::int as n
     from product_options po
     join product_option_values pv on pv.option_id = po.id
     ${scope}
@@ -403,9 +396,9 @@ export function attributeFilterGroups(categoryId?: number): AttributeFilterGroup
  *  Product detail & featured
  * ──────────────────────────────────────────────────────────────── */
 
-export function getProductBySlug(slug: string): ProductDetailView | null {
+export async function getProductBySlug(slug: string): Promise<ProductDetailView | null> {
   const db = getDb();
-  const row = db
+  const rows = await db
     .select({
       ...productCardColumns,
       sku: products.sku,
@@ -421,11 +414,11 @@ export function getProductBySlug(slug: string): ProductDetailView | null {
     .from(products)
     .innerJoin(categoriesTable, eq(products.categoryId, categoriesTable.id))
     .leftJoin(subcategories, eq(products.subcategoryId, subcategories.id))
-    .where(eq(products.slug, slug))
-    .get();
+    .where(eq(products.slug, slug));
+  const row = rows[0];
   if (!row || !row.isActive) return null;
 
-  const images = db
+  const images = await db
     .select({
       mediaId: media.id,
       storageKey: media.storageKey,
@@ -435,19 +428,17 @@ export function getProductBySlug(slug: string): ProductDetailView | null {
     .from(productImages)
     .innerJoin(media, eq(productImages.mediaId, media.id))
     .where(eq(productImages.productId, row.id))
-    .orderBy(asc(productImages.sortOrder), asc(productImages.id))
-    .all();
+    .orderBy(asc(productImages.sortOrder), asc(productImages.id));
 
-  const optionRows = db
+  const optionRows = await db
     .select({ id: productOptions.id, name: productOptions.name, sortOrder: productOptions.sortOrder })
     .from(productOptions)
     .where(eq(productOptions.productId, row.id))
-    .orderBy(asc(productOptions.sortOrder), asc(productOptions.id))
-    .all();
+    .orderBy(asc(productOptions.sortOrder), asc(productOptions.id));
 
   const valueRows =
     optionRows.length > 0
-      ? db
+      ? await db
           .select({
             optionId: productOptionValues.optionId,
             id: productOptionValues.id,
@@ -464,7 +455,6 @@ export function getProductBySlug(slug: string): ProductDetailView | null {
             ),
           )
           .orderBy(asc(productOptionValues.sortOrder), asc(productOptionValues.id))
-          .all()
       : [];
 
   const options = optionRows.map((option) => ({
@@ -513,21 +503,21 @@ export function getProductBySlug(slug: string): ProductDetailView | null {
 }
 
 /** Old product slug → product id. */
-export function findProductSlugRedirect(oldSlug: string): number | null {
-  const row = getDb()
+export async function findProductSlugRedirect(oldSlug: string): Promise<number | null> {
+  const rows = await getDb()
     .select({ entityId: slugRedirects.entityId })
     .from(slugRedirects)
-    .where(and(eq(slugRedirects.entity, "product"), eq(slugRedirects.oldSlug, oldSlug)))
-    .get();
-  return row?.entityId ?? null;
+    .where(and(eq(slugRedirects.entity, "product"), eq(slugRedirects.oldSlug, oldSlug)));
+  return rows[0]?.entityId ?? null;
 }
 
-export function getProductById(id: number) {
-  return getDb().select().from(products).where(eq(products.id, id)).get() ?? null;
+export async function getProductById(id: number) {
+  const rows = await getDb().select().from(products).where(eq(products.id, id));
+  return rows[0] ?? null;
 }
 
-export function relatedProducts(product: Pick<ProductDetailView, "id" | "categorySlug">, limit = 4): ProductCardView[] {
-  const rows = getDb()
+export async function relatedProducts(product: Pick<ProductDetailView, "id" | "categorySlug">, limit = 4): Promise<ProductCardView[]> {
+  const rows = await getDb()
     .select(productCardColumns)
     .from(products)
     .innerJoin(categoriesTable, eq(products.categoryId, categoriesTable.id))
@@ -539,13 +529,12 @@ export function relatedProducts(product: Pick<ProductDetailView, "id" | "categor
       ),
     )
     .orderBy(asc(products.sortOrder), desc(products.id))
-    .limit(limit)
-    .all();
+    .limit(limit);
   return decorateCards(rows);
 }
 
-export function featuredProductsByCategory(categorySlug: string, limit = 3): ProductCardView[] {
-  const rows = getDb()
+export async function featuredProductsByCategory(categorySlug: string, limit = 3): Promise<ProductCardView[]> {
+  const rows = await getDb()
     .select(productCardColumns)
     .from(products)
     .innerJoin(categoriesTable, eq(products.categoryId, categoriesTable.id))
@@ -557,84 +546,90 @@ export function featuredProductsByCategory(categorySlug: string, limit = 3): Pro
       ),
     )
     .orderBy(asc(products.sortOrder), desc(products.id))
-    .limit(limit)
-    .all();
+    .limit(limit);
   // Featured selection may be empty — fall back to newest so sections never look broken.
   if (rows.length > 0) return decorateCards(rows);
-  const fallback = getDb()
+  const fallback = await getDb()
     .select(productCardColumns)
     .from(products)
     .innerJoin(categoriesTable, eq(products.categoryId, categoriesTable.id))
     .where(and(eq(products.isActive, true), eq(categoriesTable.slug, categorySlug)))
     .orderBy(desc(products.createdAt))
-    .limit(limit)
-    .all();
+    .limit(limit);
   return decorateCards(fallback);
 }
 
 /* ────────────────────────────────────────────────────────────────
- *  Search (SQLite FTS5)
+ *  Search (PostgreSQL tsvector, GIN-indexed)
  * ──────────────────────────────────────────────────────────────── */
 
-/** Builds a safe MATCH expression: prefix search per term, implicit AND. */
-export function buildFtsMatchExpression(rawQuery: string): string | null {
+/**
+ * Builds a safe `to_tsquery` expression: prefix search per term, implicit
+ * AND. Terms are reduced to bare letters/numbers, so no tsquery operator
+ * syntax can be injected; the `:*` suffix is appended afterwards.
+ */
+export function buildSearchTsQueryExpression(rawQuery: string): string | null {
   const terms = rawQuery
     .split(/[^\p{L}\p{N}]+/u)
-    .map((term) => term.replace(/"/g, ""))
-    .filter((term) => term.length > 0)
+    .filter((term) => term.length >= 2)
     .slice(0, 8);
   if (terms.length === 0) return null;
-  return terms.map((term) => `"${term}"*`).join(" ");
+  return terms.map((term) => `${term}:*`).join(" & ");
 }
 
-export function searchProducts(
+export async function searchProducts(
   rawQuery: string,
   options: { page?: number; perPage?: number; categorySlug?: string } = {},
-): CataloguePage & { query: string } {
+): Promise<CataloguePage & { query: string }> {
   const perPage = Math.min(Math.max(options.perPage ?? 12, 1), 48);
   const page = Math.max(options.page ?? 1, 1);
-  const match = buildFtsMatchExpression(rawQuery);
-  if (!match) {
+  const tsQuery = buildSearchTsQueryExpression(rawQuery);
+  if (!tsQuery) {
     return { items: [], total: 0, page: 1, perPage, pageCount: 1, query: rawQuery };
   }
 
   const db = getDb();
-  const scopeCondition = options.categorySlug
-    ? sql` and c.slug = ${options.categorySlug}`
-    : sql``;
+  const scopeCondition = options.categorySlug ? sql` and c.slug = ${options.categorySlug}` : sql``;
 
-  const total =
-    db.get<{ n: number }>(sql`
-      select count(*) as n
-      from products_fts f
-      join products p on p.id = f.rowid
-      join categories c on c.id = p.category_id
-      where products_fts match ${match} and p.is_active = 1${scopeCondition}
-    `)?.n ?? 0;
+  // `to_tsquery` can reject exotic input; degrade to plain matching rather
+  // than failing the search page.
+  let query: SQL;
+  try {
+    await db.execute(sql`select to_tsquery('english', ${tsQuery}) as q`);
+    query = sql`to_tsquery('english', ${tsQuery})`;
+  } catch {
+    query = sql`plainto_tsquery('english', ${rawQuery})`;
+  }
 
-  const idRows = db.all<{ id: number }>(sql`
-    select f.rowid as id
-    from products_fts f
-    join products p on p.id = f.rowid
+  const totalRows = await db.execute<{ n: number }>(sql`
+    select count(*)::int as n
+    from products p
     join categories c on c.id = p.category_id
-    where products_fts match ${match} and p.is_active = 1${scopeCondition}
-    order by rank
+    where p.search_vector @@ ${query} and p.is_active = true${scopeCondition}
+  `);
+  const total = totalRows[0]?.n ?? 0;
+
+  const idRows = await db.execute<{ id: number }>(sql`
+    select p.id as id
+    from products p
+    join categories c on c.id = p.category_id
+    where p.search_vector @@ ${query} and p.is_active = true${scopeCondition}
+    order by ts_rank(p.search_vector, ${query}) desc, p.sort_order asc, p.id desc
     limit ${perPage} offset ${(page - 1) * perPage}
   `);
 
   const rows =
     idRows.length > 0
-      ? getDb()
+      ? await db
           .select(productCardColumns)
           .from(products)
           .innerJoin(categoriesTable, eq(products.categoryId, categoriesTable.id))
           .where(inArray(products.id, idRows.map((row) => row.id)))
-          .all()
       : [];
 
   const byId = new Map(rows.map((row) => [row.id, row]));
   const ordered = idRows.map((row) => byId.get(row.id)).filter((row): row is ProductCardRow => row !== undefined);
-  const images = primaryImagesFor(ordered.map((row) => row.id));
+  const images = await primaryImagesFor(ordered.map((row) => row.id));
 
   return {
     items: ordered.map((row) => toCardView(row, images.get(row.id))),
@@ -693,13 +688,13 @@ export function interleaveShowcaseImages(
  * moving product showcase — exactly one entry per image, no duplication
  * (the marquee component repeats the sequence in the rendering layer only).
  */
-export function listShowcaseImages(): ShowcaseImage[] {
+export async function listShowcaseImages(): Promise<ShowcaseImage[]> {
   const db = getDb();
 
   const buckets = new Map<string, ShowcaseImage[]>(SHOWCASE_ROTATION.map((slug) => [slug, []]));
 
   // One entry per product: its primary image (lowest sort order, then id).
-  const productRows = db
+  const productRows = await db
     .select({
       productId: products.id,
       slug: products.slug,
@@ -714,8 +709,7 @@ export function listShowcaseImages(): ShowcaseImage[] {
     .innerJoin(categoriesTable, eq(products.categoryId, categoriesTable.id))
     .innerJoin(media, eq(productImages.mediaId, media.id))
     .where(and(eq(products.isActive, true), eq(categoriesTable.isActive, true)))
-    .orderBy(asc(products.sortOrder), asc(products.id), asc(productImages.sortOrder), asc(productImages.id))
-    .all();
+    .orderBy(asc(products.sortOrder), asc(products.id), asc(productImages.sortOrder), asc(productImages.id));
 
   const seenProducts = new Set<number>();
   for (const row of productRows) {
@@ -731,7 +725,7 @@ export function listShowcaseImages(): ShowcaseImage[] {
 
   // Services contribute every gallery image (posters/flyers showcases are
   // distinct tiles pointing at the same service page).
-  const serviceRows = db
+  const serviceRows = await db
     .select({
       slug: designServices.slug,
       storageKey: media.storageKey,
@@ -742,8 +736,7 @@ export function listShowcaseImages(): ShowcaseImage[] {
     .innerJoin(designServices, eq(serviceImages.serviceId, designServices.id))
     .innerJoin(media, eq(serviceImages.mediaId, media.id))
     .where(eq(designServices.isActive, true))
-    .orderBy(asc(designServices.sortOrder), asc(designServices.id), asc(serviceImages.sortOrder), asc(serviceImages.id))
-    .all();
+    .orderBy(asc(designServices.sortOrder), asc(designServices.id), asc(serviceImages.sortOrder), asc(serviceImages.id));
 
   const serviceBucket = buckets.get("design-services");
   if (serviceBucket) {
@@ -759,7 +752,3 @@ export function listShowcaseImages(): ShowcaseImage[] {
   // Round-robin across the rotation order until every image is used once.
   return interleaveShowcaseImages(buckets);
 }
-
-/* ────────────────────────────────────────────────────────────────
- *  Shared helpers
- * ──────────────────────────────────────────────────────────────── */

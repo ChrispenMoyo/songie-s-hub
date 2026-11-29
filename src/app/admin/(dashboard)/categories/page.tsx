@@ -11,8 +11,8 @@ export default async function AdminCategoriesPage({
   searchParams: Promise<{ deleted?: string }>;
 }) {
   const params = await searchParams;
-  const categories = listAllCategoriesForAdmin();
-  const counts = countProductsByCategory();
+  const categories = await listAllCategoriesForAdmin();
+  const counts = await countProductsByCategory();
 
   return (
     <div>

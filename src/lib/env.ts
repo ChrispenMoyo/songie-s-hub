@@ -6,7 +6,10 @@ const EnvSchema = z.object({
     .string()
     .default("http://localhost:3000")
     .refine((value) => /^https?:\/\//.test(value), "APP_URL must start with http:// or https://"),
-  DATABASE_PATH: z.string().min(1).default("./data/songies-hub.db"),
+  /** Pooled PostgreSQL URL (Neon `-pooler` host or equivalent) for runtime traffic. */
+  DATABASE_URL: z.string().min(1),
+  /** Optional direct URL for schema migrations and drizzle-kit studio. */
+  DATABASE_URL_UNPOOLED: z.string().optional(),
 
   MEDIA_STORAGE: z.enum(["local", "s3"]).default("local"),
   MEDIA_LOCAL_DIR: z.string().min(1).default("./data/media"),
@@ -28,7 +31,8 @@ export type Env = {
   isProduction: boolean;
   /** Canonical site origin, no trailing slash. */
   appUrl: string;
-  databasePath: string;
+  databaseUrl: string;
+  databaseUrlUnpooled?: string;
   mediaStorage: "local" | "s3";
   mediaLocalDir: string;
   s3: {
@@ -92,7 +96,8 @@ export function getEnv(): Env {
     nodeEnv: env.NODE_ENV,
     isProduction: env.NODE_ENV === "production",
     appUrl: env.APP_URL.replace(/\/+$/, ""),
-    databasePath: env.DATABASE_PATH,
+    databaseUrl: env.DATABASE_URL,
+    ...(env.DATABASE_URL_UNPOOLED ? { databaseUrlUnpooled: env.DATABASE_URL_UNPOOLED } : {}),
     mediaStorage: env.MEDIA_STORAGE,
     mediaLocalDir: env.MEDIA_LOCAL_DIR,
     s3,

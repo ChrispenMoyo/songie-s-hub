@@ -28,7 +28,7 @@ export async function sendDesignEnquiry(formData: FormData): Promise<void> {
   }
 
   const serviceIdRaw = Number(formData.get("serviceId"));
-  const service = Number.isInteger(serviceIdRaw) && serviceIdRaw > 0 ? getServiceById(serviceIdRaw) : null;
+  const service = Number.isInteger(serviceIdRaw) && serviceIdRaw > 0 ? await getServiceById(serviceIdRaw) : null;
 
   const serviceType = String(formData.get("serviceType") ?? "").trim().slice(0, 80);
   const serviceName = service?.name ?? (serviceType || "Custom design");
@@ -43,13 +43,13 @@ export async function sendDesignEnquiry(formData: FormData): Promise<void> {
   }
 
   const message = buildDesignEnquiryMessage({ serviceName, details });
-  saveDesignEnquiry({
+  await saveDesignEnquiry({
     serviceId: service?.id ?? null,
     serviceName,
     details,
     whatsappMessage: message,
   });
 
-  const settings = getStoreSettings();
+  const settings = await getStoreSettings();
   redirect(whatsappUrl(settings.whatsappNumber, message));
 }

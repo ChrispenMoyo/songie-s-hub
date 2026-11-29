@@ -13,12 +13,12 @@ import {
   type StoreSettings,
 } from "../settings/schemas";
 
-function readSetting<T>(key: string, schema: { parse: (value: unknown) => T }, fallback: T): T {
-  const row = getDb()
+async function readSetting<T>(key: string, schema: { parse: (value: unknown) => T }, fallback: T): Promise<T> {
+  const rows = await getDb()
     .select({ value: storeSettings.value })
     .from(storeSettings)
-    .where(eq(storeSettings.key, key))
-    .get();
+    .where(eq(storeSettings.key, key));
+  const row = rows[0];
   if (!row) return fallback;
   try {
     return schema.parse(JSON.parse(row.value));
@@ -28,15 +28,15 @@ function readSetting<T>(key: string, schema: { parse: (value: unknown) => T }, f
   }
 }
 
-export function getStoreSettings(): StoreSettings {
+export function getStoreSettings(): Promise<StoreSettings> {
   return readSetting(STORE_SETTINGS_KEY, StoreSettingsSchema, DEFAULT_STORE_SETTINGS);
 }
 
-export function getHomepageSettings(): HomepageSettings {
+export function getHomepageSettings(): Promise<HomepageSettings> {
   return readSetting(HOMEPAGE_SETTINGS_KEY, HomepageSettingsSchema, DEFAULT_HOMEPAGE_SETTINGS);
 }
 
-export function saveStoreSettings(raw: unknown): StoreSettings {
+export async function saveStoreSettings(raw: unknown): Promise<StoreSettings> {
   const parsed = StoreSettingsSchema.safeParse(raw);
   if (!parsed.success) {
     const fieldErrors: Record<string, string> = {};
@@ -45,23 +45,22 @@ export function saveStoreSettings(raw: unknown): StoreSettings {
     }
     throw new AppError("Please correct the highlighted fields.", { fieldErrors });
   }
-  getDb()
+  await getDb()
     .insert(storeSettings)
     .values({ key: STORE_SETTINGS_KEY, value: JSON.stringify(parsed.data), updatedAt: new Date() })
     .onConflictDoUpdate({
       target: storeSettings.key,
       set: { value: JSON.stringify(parsed.data), updatedAt: new Date() },
-    })
-    .run();
+    });
   return parsed.data;
 }
 
-export function saveHomepageSettings(raw: unknown): HomepageSettings {
+export async function saveHomepageSettings(raw: unknown): Promise<HomepageSettings> {
   const parsed = HomepageSettingsSchema.safeParse(raw);
   if (!parsed.success) {
     throw new AppError("Homepage section order is invalid.");
   }
-  getDb()
+  await getDb()
     .insert(storeSettings)
     .values({
       key: HOMEPAGE_SETTINGS_KEY,
@@ -71,7 +70,6 @@ export function saveHomepageSettings(raw: unknown): HomepageSettings {
     .onConflictDoUpdate({
       target: storeSettings.key,
       set: { value: JSON.stringify(parsed.data), updatedAt: new Date() },
-    })
-    .run();
+    });
   return parsed.data;
 }

@@ -9,17 +9,15 @@
 .next
 node_modules
 *.tsbuildinfo
-data/backups
+
+# Local data: the SQLite database (archived source for the PostgreSQL
+# migration) and the original media uploads. Production uses Neon and the
+# S3-compatible object store; none of this ships with the deployment.
+data/
 
 # Internal development work documents
 batch-2.md
 songies_hub_coding_agent_build_prompt.md
 songies_hub_next_batch_product_image_readiness.md
 songies_hub_product_and_service_intake_form.pdf
-
-# Raw owner photo originals: the media pipeline stores WebP derivatives
-# (uploads/**/*.webp) and only ever serves those keys, so the PNGs are
-# dead weight in a serverless bundle. They stay on the local machine.
-data/media/**/*.png
-data/*.db-shm
-data/*.db-wal
+songies_hub_production_investigation_postgresql_migration_prompt.md

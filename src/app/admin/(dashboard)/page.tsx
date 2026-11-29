@@ -11,40 +11,47 @@ export const dynamic = "force-dynamic";
 export default async function AdminDashboard() {
   const db = getDb();
 
-  const productStats = db
+  const productStats = (
+    await db
       .select({
-        total: sql<number>`count(*)`,
-        active: sql<number>`sum(case when ${products.isActive} = 1 then 1 else 0 end)`,
-        featured: sql<number>`sum(case when ${products.isFeatured} = 1 then 1 else 0 end)`,
-        outOfStock: sql<number>`sum(case when ${products.availability} = 'out_of_stock' then 1 else 0 end)`,
-        enquiryOnly: sql<number>`sum(case when ${products.priceCents} is null then 1 else 0 end)`,
+        total: sql<number>`count(*)::int`,
+        active: sql<number>`sum(case when ${products.isActive} then 1 else 0 end)::int`,
+        featured: sql<number>`sum(case when ${products.isFeatured} then 1 else 0 end)::int`,
+        outOfStock: sql<number>`sum(case when ${products.availability} = 'out_of_stock' then 1 else 0 end)::int`,
+        enquiryOnly: sql<number>`sum(case when ${products.priceCents} is null then 1 else 0 end)::int`,
       })
       .from(products)
-      .get();
+  )[0];
 
-  const perCategory = db
+  const perCategory = await db
     .select({
       name: categories.name,
       slug: categories.slug,
       kind: categories.kind,
       isActive: categories.isActive,
-      total: sql<number>`(select count(*) from ${products} where ${products.categoryId} = ${categories.id})`,
+      total: sql<number>`(select count(*)::int from ${products} where ${products.categoryId} = ${categories.id})`,
     })
     .from(categories)
-    .orderBy(categories.sortOrder)
-    .all();
+    .orderBy(categories.sortOrder);
 
-  const serviceCount = db.select({ n: sql<number>`count(*)` }).from(designServices).get()?.n ?? 0;
-  const activeServices = db
-    .select({ n: sql<number>`count(*)` })
-    .from(designServices)
-    .where(eq(designServices.isActive, true))
-    .get()?.n ?? 0;
+  const serviceCount = (await db.select({ n: sql<number>`count(*)::int` }).from(designServices))[0]?.n ?? 0;
+  const activeServices =
+    (
+      await db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(designServices)
+        .where(eq(designServices.isActive, true))
+    )[0]?.n ?? 0;
 
   const draftEnquiries =
-    db.select({ n: sql<number>`count(*)` }).from(enquiries).where(eq(enquiries.status, "draft")).get()?.n ?? 0;
+    (
+      await db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(enquiries)
+        .where(eq(enquiries.status, "draft"))
+    )[0]?.n ?? 0;
 
-  const recentProducts = db
+  const recentProducts = await db
     .select({
       id: products.id,
       name: products.name,
@@ -53,10 +60,9 @@ export default async function AdminDashboard() {
     })
     .from(products)
     .orderBy(desc(products.updatedAt))
-    .limit(5)
-    .all();
+    .limit(5);
 
-  const recentEnquiries = db
+  const recentEnquiries = await db
     .select({
       id: enquiries.id,
       reference: enquiries.reference,
@@ -67,12 +73,11 @@ export default async function AdminDashboard() {
     })
     .from(enquiries)
     .orderBy(desc(enquiries.createdAt))
-    .limit(5)
-    .all();
+    .limit(5);
 
   const stats = productStats ?? { total: 0, active: 0, featured: 0, outOfStock: 0, enquiryOnly: 0 };
   // Real derived counts over published products — no estimates.
-  const readiness = publishedReadinessCounts();
+  const readiness = await publishedReadinessCounts();
 
   return (
     <div>

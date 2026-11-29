@@ -17,7 +17,7 @@ export default async function DeleteCategoryPage({
   const categoryId = Number(id);
   if (!Number.isInteger(categoryId) || categoryId <= 0) notFound();
 
-  const category = getCategoryById(categoryId);
+  const category = await getCategoryById(categoryId);
   if (!category) notFound();
 
   const isSystem = category.isSystem;

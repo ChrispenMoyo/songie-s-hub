@@ -90,14 +90,14 @@ export interface CartView {
   hasEnquiryOnlyLines: boolean;
 }
 
-export function computeCartView(items: CartCookieItem[]): CartView {
+export async function computeCartView(items: CartCookieItem[]): Promise<CartView> {
   const db = getDb();
   if (items.length === 0) {
     return { lines: [], totals: [], canShowGrandTotal: false, hasEnquiryOnlyLines: false };
   }
 
   const productIds = [...new Set(items.map((item) => item.p))];
-  const productRows = db
+  const productRows = await db
     .select({
       id: products.id,
       name: products.name,
@@ -108,14 +108,13 @@ export function computeCartView(items: CartCookieItem[]): CartView {
       isActive: products.isActive,
     })
     .from(products)
-    .where(inArray(products.id, productIds))
-    .all();
+    .where(inArray(products.id, productIds));
   const productsById = new Map(productRows.map((row) => [row.id, row]));
 
   const valueIds = [...new Set(items.flatMap((item) => item.o))];
   const valueRows =
     valueIds.length > 0
-      ? db
+      ? await db
           .select({
             id: productOptionValues.id,
             value: productOptionValues.value,
@@ -127,11 +126,10 @@ export function computeCartView(items: CartCookieItem[]): CartView {
           .from(productOptionValues)
           .innerJoin(productOptions, eq(productOptionValues.optionId, productOptions.id))
           .where(inArray(productOptionValues.id, valueIds))
-          .all()
       : [];
   const valuesById = new Map(valueRows.map((row) => [row.id, row]));
 
-  const imageRows = db
+  const imageRows = await db
     .select({
       productId: productImages.productId,
       storageKey: media.storageKey,
@@ -143,8 +141,7 @@ export function computeCartView(items: CartCookieItem[]): CartView {
     .from(productImages)
     .innerJoin(media, eq(productImages.mediaId, media.id))
     .where(inArray(productImages.productId, productIds))
-    .orderBy(productImages.productId, productImages.sortOrder, productImages.id)
-    .all();
+    .orderBy(productImages.productId, productImages.sortOrder, productImages.id);
   const primaryImageByProduct = new Map<number, { url: string; alt: string }>();
   for (const row of imageRows) {
     if (!primaryImageByProduct.has(row.productId)) {

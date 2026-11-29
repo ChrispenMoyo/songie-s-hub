@@ -28,7 +28,7 @@ export default async function AdminProductsPage({
 }) {
   const params = await searchParams;
   const page = Math.max(Number(params.page ?? "1") || 1, 1);
-  const categories = listAllCategoriesForAdmin();
+  const categories = await listAllCategoriesForAdmin();
   const categoryId = params.cat && /^\d+$/.test(params.cat) ? Number(params.cat) : undefined;
   const status =
     params.status === "published" || params.status === "hidden" || params.status === "featured"
@@ -40,7 +40,7 @@ export default async function AdminProductsPage({
       ? params.image
       : undefined;
 
-  const result = listProductsForAdmin({ q: params.q, categoryId, status, imageStatus, page });
+  const result = await listProductsForAdmin({ q: params.q, categoryId, status, imageStatus, page });
   const buildQuery = (overrides: Record<string, string | undefined>) => {
     const search = new URLSearchParams();
     const merged = { q: params.q, cat: params.cat, status: params.status, image: params.image, ...overrides };

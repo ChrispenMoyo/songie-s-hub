@@ -26,8 +26,8 @@ export interface ServiceDetailView extends ServiceCardView {
   updatedAt: Date;
 }
 
-export function listActiveServices(): ServiceCardView[] {
-  const rows = getDb()
+export async function listActiveServices(): Promise<ServiceCardView[]> {
+  const rows = await getDb()
     .select({
       id: designServices.id,
       name: designServices.name,
@@ -43,8 +43,7 @@ export function listActiveServices(): ServiceCardView[] {
     .leftJoin(serviceImages, eq(serviceImages.serviceId, designServices.id))
     .leftJoin(media, eq(serviceImages.mediaId, media.id))
     .where(eq(designServices.isActive, true))
-    .orderBy(asc(designServices.sortOrder), asc(designServices.id), asc(serviceImages.sortOrder))
-    .all();
+    .orderBy(asc(designServices.sortOrder), asc(designServices.id), asc(serviceImages.sortOrder));
 
   const seen = new Set<number>();
   const views: ServiceCardView[] = [];
@@ -66,12 +65,13 @@ export function listActiveServices(): ServiceCardView[] {
   return views;
 }
 
-export function getServiceBySlug(slug: string): ServiceDetailView | null {
+export async function getServiceBySlug(slug: string): Promise<ServiceDetailView | null> {
   const db = getDb();
-  const row = db.select().from(designServices).where(eq(designServices.slug, slug)).get();
+  const serviceRows = await db.select().from(designServices).where(eq(designServices.slug, slug));
+  const row = serviceRows[0];
   if (!row || !row.isActive) return null;
 
-  const images = db
+  const images = await db
     .select({
       storageKey: media.storageKey,
       mediaAlt: media.altText,
@@ -80,8 +80,7 @@ export function getServiceBySlug(slug: string): ServiceDetailView | null {
     .from(serviceImages)
     .innerJoin(media, eq(serviceImages.mediaId, media.id))
     .where(eq(serviceImages.serviceId, row.id))
-    .orderBy(asc(serviceImages.sortOrder), asc(serviceImages.id))
-    .all();
+    .orderBy(asc(serviceImages.sortOrder), asc(serviceImages.id));
 
   return {
     id: row.id,
@@ -105,17 +104,17 @@ export function getServiceBySlug(slug: string): ServiceDetailView | null {
   };
 }
 
-export function findServiceSlugRedirect(oldSlug: string): number | null {
-  const row = getDb()
+export async function findServiceSlugRedirect(oldSlug: string): Promise<number | null> {
+  const rows = await getDb()
     .select({ entityId: slugRedirects.entityId })
     .from(slugRedirects)
-    .where(and(eq(slugRedirects.entity, "service"), eq(slugRedirects.oldSlug, oldSlug)))
-    .get();
-  return row?.entityId ?? null;
+    .where(and(eq(slugRedirects.entity, "service"), eq(slugRedirects.oldSlug, oldSlug)));
+  return rows[0]?.entityId ?? null;
 }
 
-export function getServiceById(id: number) {
-  return getDb().select().from(designServices).where(eq(designServices.id, id)).get() ?? null;
+export async function getServiceById(id: number) {
+  const rows = await getDb().select().from(designServices).where(eq(designServices.id, id));
+  return rows[0] ?? null;
 }
 
 /* ── Admin mutations ─────────────────────────────────────────── */
@@ -135,7 +134,7 @@ export interface ParsedServiceForm {
   metaDescription: string | null;
 }
 
-export function parseServiceForm(form: FormData, context: { currency: string; serviceId?: number }): ParsedServiceForm | FieldErrors {
+export async function parseServiceForm(form: FormData, context: { currency: string; serviceId?: number }): Promise<ParsedServiceForm | FieldErrors> {
   const reader = new FormReader(form);
   const errors: FieldErrors = reader.errors;
 
@@ -150,17 +149,16 @@ export function parseServiceForm(form: FormData, context: { currency: string; se
   if (Object.keys(errors).length > 0 || !requestedSlug) return errors;
 
   const db = getDb();
-  const slug = findAvailableSlug(requestedSlug, (candidate) => {
-    const hit = db
+  const slug = await findAvailableSlug(requestedSlug, async (candidate) => {
+    const hit = await db
       .select({ id: designServices.id })
       .from(designServices)
       .where(
         context.serviceId
           ? and(eq(designServices.slug, candidate), ne(designServices.id, context.serviceId))
           : eq(designServices.slug, candidate),
-      )
-      .get();
-    return hit !== undefined;
+      );
+    return hit.length > 0;
   });
 
   const currencyRaw = reader.text("currency").trim().toUpperCase();
@@ -180,59 +178,59 @@ export function parseServiceForm(form: FormData, context: { currency: string; se
   };
 }
 
-export function createService(parsed: ParsedServiceForm, uploads: { mediaId: number }[]): number {
+export async function createService(parsed: ParsedServiceForm, uploads: { mediaId: number }[]): Promise<number> {
   const db = getDb();
-  return db.transaction((tx) => {
-    const row = tx.insert(designServices).values(parsed).returning({ id: designServices.id }).get();
-    const serviceId = row!.id;
-    uploads.forEach((upload, index) => {
-      tx.insert(serviceImages).values({ serviceId, mediaId: upload.mediaId, sortOrder: index }).run();
-    });
+  return db.transaction(async (tx) => {
+    const rows = await tx.insert(designServices).values(parsed).returning({ id: designServices.id });
+    const serviceId = rows[0]!.id;
+    for (const [index, upload] of uploads.entries()) {
+      await tx.insert(serviceImages).values({ serviceId, mediaId: upload.mediaId, sortOrder: index });
+    }
     return serviceId;
   });
 }
 
-export function updateService(
+export async function updateService(
   serviceId: number,
   parsed: ParsedServiceForm,
   uploads: { mediaId: number }[],
-): void {
+): Promise<void> {
   const db = getDb();
-  db.transaction((tx) => {
-    const existing = tx.select().from(designServices).where(eq(designServices.id, serviceId)).get();
+  await db.transaction(async (tx) => {
+    const existingRows = await tx.select().from(designServices).where(eq(designServices.id, serviceId));
+    const existing = existingRows[0];
     if (!existing) throw new AppError("That service no longer exists.");
 
-    tx.update(designServices).set({ ...parsed, updatedAt: new Date() }).where(eq(designServices.id, serviceId)).run();
+    await tx.update(designServices).set({ ...parsed, updatedAt: new Date() }).where(eq(designServices.id, serviceId));
     if (existing.slug !== parsed.slug) {
-      tx.insert(slugRedirects)
+      await tx
+        .insert(slugRedirects)
         .values({ entity: "service", oldSlug: existing.slug, entityId: serviceId })
         .onConflictDoUpdate({
           target: [slugRedirects.entity, slugRedirects.oldSlug],
           set: { entityId: serviceId },
-        })
-        .run();
+        });
     }
     for (const upload of uploads) {
-      tx.insert(serviceImages)
+      await tx
+        .insert(serviceImages)
         .values({ serviceId, mediaId: upload.mediaId, sortOrder: 0 })
-        .onConflictDoNothing()
-        .run();
+        .onConflictDoNothing();
     }
   });
 }
 
-export function deleteService(serviceId: number): void {
-  getDb().delete(designServices).where(eq(designServices.id, serviceId)).run();
+export async function deleteService(serviceId: number): Promise<void> {
+  await getDb().delete(designServices).where(eq(designServices.id, serviceId));
 }
 
-export function removeServiceImage(serviceId: number, mediaId: number): void {
-  getDb()
+export async function removeServiceImage(serviceId: number, mediaId: number): Promise<void> {
+  await getDb()
     .delete(serviceImages)
-    .where(and(eq(serviceImages.serviceId, serviceId), eq(serviceImages.mediaId, mediaId)))
-    .run();
+    .where(and(eq(serviceImages.serviceId, serviceId), eq(serviceImages.mediaId, mediaId)));
 }
 
-export function listServiceImagesForAdmin(serviceId: number) {
+export async function listServiceImagesForAdmin(serviceId: number) {
   return getDb()
     .select({
       mediaId: serviceImages.mediaId,
@@ -243,14 +241,12 @@ export function listServiceImagesForAdmin(serviceId: number) {
     .from(serviceImages)
     .innerJoin(media, eq(serviceImages.mediaId, media.id))
     .where(eq(serviceImages.serviceId, serviceId))
-    .orderBy(asc(serviceImages.sortOrder), asc(serviceImages.id))
-    .all();
+    .orderBy(asc(serviceImages.sortOrder), asc(serviceImages.id));
 }
 
-export function updateServiceImageAlt(serviceId: number, mediaId: number, altText: string): void {
-  getDb()
+export async function updateServiceImageAlt(serviceId: number, mediaId: number, altText: string): Promise<void> {
+  await getDb()
     .update(serviceImages)
     .set({ altText: altText.slice(0, 300) })
-    .where(and(eq(serviceImages.serviceId, serviceId), eq(serviceImages.mediaId, mediaId)))
-    .run();
+    .where(and(eq(serviceImages.serviceId, serviceId), eq(serviceImages.mediaId, mediaId)));
 }

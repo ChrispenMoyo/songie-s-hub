@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
-import { getDb } from "../db";
+import { getDb, type DbExecutor } from "../db";
 import {
   categories,
   productImages,
@@ -21,36 +21,34 @@ import { hasApprovedPrimaryImage, summarizeProductImages } from "./image-readine
  *  Slug helpers
  * ──────────────────────────────────────────────────────────────── */
 
-function isProductSlugTaken(slug: string, exceptId?: number): boolean {
+async function isProductSlugTaken(slug: string, exceptId?: number): Promise<boolean> {
   if ((RESERVED_PRODUCT_SLUGS as readonly string[]).includes(slug)) return true;
   const db = getDb();
-  const hit = db
+  const hit = await db
     .select({ id: products.id })
     .from(products)
-    .where(exceptId ? and(eq(products.slug, slug), ne(products.id, exceptId)) : eq(products.slug, slug))
-    .get();
-  if (hit) return true;
-  const categoryHit = db.select({ id: categories.id }).from(categories).where(eq(categories.slug, slug)).get();
-  return categoryHit !== undefined;
+    .where(exceptId ? and(eq(products.slug, slug), ne(products.id, exceptId)) : eq(products.slug, slug));
+  if (hit.length > 0) return true;
+  const categoryHit = await db.select({ id: categories.id }).from(categories).where(eq(categories.slug, slug));
+  return categoryHit.length > 0;
 }
 
-function isCategorySlugTaken(slug: string, exceptId?: number): boolean {
+async function isCategorySlugTaken(slug: string, exceptId?: number): Promise<boolean> {
   const db = getDb();
-  const hit = db
+  const hit = await db
     .select({ id: categories.id })
     .from(categories)
-    .where(exceptId ? and(eq(categories.slug, slug), ne(categories.id, exceptId)) : eq(categories.slug, slug))
-    .get();
-  return hit !== undefined;
+    .where(exceptId ? and(eq(categories.slug, slug), ne(categories.id, exceptId)) : eq(categories.slug, slug));
+  return hit.length > 0;
 }
 
-function recordSlugRedirect(entity: "product" | "category" | "service", oldSlug: string, entityId: number): void {
+async function recordSlugRedirect(entity: "product" | "category" | "service", oldSlug: string, entityId: number): Promise<void> {
   if (!oldSlug) return;
   const db = getDb();
-  db.insert(slugRedirects)
+  await db
+    .insert(slugRedirects)
     .values({ entity, oldSlug, entityId })
-    .onConflictDoUpdate({ target: [slugRedirects.entity, slugRedirects.oldSlug], set: { entityId } })
-    .run();
+    .onConflictDoUpdate({ target: [slugRedirects.entity, slugRedirects.oldSlug], set: { entityId } });
 }
 
 /* ────────────────────────────────────────────────────────────────
@@ -173,7 +171,7 @@ export interface ParsedProductForm {
 
 const AVAILABILITY_VALUES: ProductAvailability[] = ["in_stock", "out_of_stock", "pre_order", "enquire"];
 
-export function parseProductForm(form: FormData, context: { currency: string; productId?: number }): ParsedProductForm | FieldErrors {
+export async function parseProductForm(form: FormData, context: { currency: string; productId?: number }): Promise<ParsedProductForm | FieldErrors> {
   const reader = new FormReader(form);
   const errors: FieldErrors = reader.errors;
 
@@ -233,7 +231,7 @@ export function parseProductForm(form: FormData, context: { currency: string; pr
     return errors;
   }
 
-  const slug = findAvailableSlug(requestedSlug, (candidate) =>
+  const slug = await findAvailableSlug(requestedSlug, (candidate) =>
     isProductSlugTaken(candidate, context.productId),
   );
 
@@ -270,139 +268,131 @@ export function parseProductForm(form: FormData, context: { currency: string; pr
  *  Product mutations
  * ──────────────────────────────────────────────────────────────── */
 
-function replaceProductOptions(productId: number, options: ParsedOptionLine[]): void {
-  const db = getDb();
-  db.delete(productOptions).where(eq(productOptions.productId, productId)).run();
-  options.forEach((option, optionIndex) => {
-    const optionRow = db
+async function replaceProductOptions(tx: DbExecutor, productId: number, options: ParsedOptionLine[]): Promise<void> {
+  await tx.delete(productOptions).where(eq(productOptions.productId, productId));
+  for (const [optionIndex, option] of options.entries()) {
+    const optionRows = await tx
       .insert(productOptions)
       .values({ productId, name: option.name, sortOrder: optionIndex })
-      .returning({ id: productOptions.id })
-      .get();
-    db.insert(productOptionValues)
-      .values(
-        option.values.map((value, valueIndex) => ({
-          optionId: optionRow!.id,
-          value: value.value,
-          priceDeltaCents: value.priceDeltaCents,
-          sortOrder: valueIndex,
-        })),
-      )
-      .run();
-  });
+      .returning({ id: productOptions.id });
+    await tx.insert(productOptionValues).values(
+      option.values.map((value, valueIndex) => ({
+        optionId: optionRows[0]!.id,
+        value: value.value,
+        priceDeltaCents: value.priceDeltaCents,
+        sortOrder: valueIndex,
+      })),
+    );
+  }
 }
 
-export function createProduct(parsed: ParsedProductForm, uploads: { mediaId: number }[]): number {
+export async function createProduct(parsed: ParsedProductForm, uploads: { mediaId: number }[]): Promise<number> {
   const db = getDb();
-  return db.transaction((tx) => {
+  return db.transaction(async (tx) => {
     // Publishing safeguard: a brand-new product has no approved image yet
     // (uploads always start as pending_review), so a requested publish is
     // downgraded to a draft. The action layer surfaces why.
     const effective = { ...parsed.values };
     if (effective.isActive) effective.isActive = false;
-    const row = tx
-      .insert(products)
-      .values(effective)
-      .returning({ id: products.id })
-      .get();
-    const productId = row!.id;
-    replaceProductOptions(productId, parsed.options);
-    uploads.forEach((upload, index) => {
-      tx.insert(productImages)
-        .values({ productId, mediaId: upload.mediaId, sortOrder: index })
-        .run();
-    });
+    const rows = await tx.insert(products).values(effective).returning({ id: products.id });
+    const productId = rows[0]!.id;
+    await replaceProductOptions(tx, productId, parsed.options);
+    for (const [index, upload] of uploads.entries()) {
+      await tx.insert(productImages).values({ productId, mediaId: upload.mediaId, sortOrder: index });
+    }
     return productId;
   });
 }
 
-export function updateProduct(
+export async function updateProduct(
   productId: number,
   parsed: ParsedProductForm,
   uploads: { mediaId: number }[],
-): void {
+): Promise<void> {
   const db = getDb();
-  db.transaction((tx) => {
-    const existing = tx.select().from(products).where(eq(products.id, productId)).get();
+  await db.transaction(async (tx) => {
+    const existingRows = await tx.select().from(products).where(eq(products.id, productId));
+    const existing = existingRows[0];
     if (!existing) throw new AppError("That product no longer exists.");
 
     // Publishing safeguard: publishing (activating) a hidden product requires
     // an approved primary image. Products that are already published stay
     // published and saveable — legacy rows are never force-unpublished here.
-    if (!existing.isActive && parsed.values.isActive && !hasApprovedPrimaryImage(productId)) {
+    if (!existing.isActive && parsed.values.isActive && !(await hasApprovedPrimaryImage(tx, productId))) {
       throw new AppError(
         "Publishing needs an approved primary image first. Approve the main photo on this product, then publish.",
       );
     }
 
-    tx.update(products)
+    await tx
+      .update(products)
       .set({ ...parsed.values, updatedAt: new Date() })
-      .where(eq(products.id, productId))
-      .run();
+      .where(eq(products.id, productId));
 
     if (existing.slug !== parsed.values.slug) {
-      recordSlugRedirect("product", existing.slug, productId);
+      await recordSlugRedirect("product", existing.slug, productId);
     }
 
-    replaceProductOptions(productId, parsed.options);
+    await replaceProductOptions(tx, productId, parsed.options);
 
     for (const mediaId of parsed.imageUpdates.removeIds) {
-      tx.delete(productImages)
-        .where(and(eq(productImages.productId, productId), eq(productImages.mediaId, mediaId)))
-        .run();
+      await tx
+        .delete(productImages)
+        .where(and(eq(productImages.productId, productId), eq(productImages.mediaId, mediaId)));
     }
     for (const [mediaId, alt] of parsed.imageUpdates.altById) {
-      tx.update(productImages).set({ altText: alt }).where(and(eq(productImages.productId, productId), eq(productImages.mediaId, mediaId))).run();
+      await tx.update(productImages).set({ altText: alt }).where(and(eq(productImages.productId, productId), eq(productImages.mediaId, mediaId)));
     }
     for (const [mediaId, order] of parsed.imageUpdates.orderById) {
-      tx.update(productImages).set({ sortOrder: order }).where(and(eq(productImages.productId, productId), eq(productImages.mediaId, mediaId))).run();
+      await tx.update(productImages).set({ sortOrder: order }).where(and(eq(productImages.productId, productId), eq(productImages.mediaId, mediaId)));
     }
     for (const upload of uploads) {
-      const maxOrder = tx
-        .select({ max: sql<number>`coalesce(max(${productImages.sortOrder}), -1)` })
+      const maxRows = await tx
+        .select({ max: sql<number>`coalesce(max(${productImages.sortOrder}), -1)::int` })
         .from(productImages)
-        .where(eq(productImages.productId, productId))
-        .get()?.max ?? -1;
-      tx.insert(productImages)
+        .where(eq(productImages.productId, productId));
+      const maxOrder = maxRows[0]?.max ?? -1;
+      await tx
+        .insert(productImages)
         .values({ productId, mediaId: upload.mediaId, sortOrder: maxOrder + 1 })
-        .onConflictDoNothing()
-        .run();
+        .onConflictDoNothing();
     }
   });
 }
 
-export function deleteProduct(productId: number): void {
-  getDb().delete(products).where(eq(products.id, productId)).run();
+export async function deleteProduct(productId: number): Promise<void> {
+  await getDb().delete(products).where(eq(products.id, productId));
 }
 
 /**
  * Records the owner's verdict on one image as a picture of this product.
  * Unknown product/image pairs are ignored rather than inserted.
  */
-export function setProductImageStatus(productId: number, mediaId: number, status: ProductImageStatus): void {
-  const result = getDb()
+export async function setProductImageStatus(productId: number, mediaId: number, status: ProductImageStatus): Promise<void> {
+  const updated = await getDb()
     .update(productImages)
     .set({ approvalStatus: status })
     .where(and(eq(productImages.productId, productId), eq(productImages.mediaId, mediaId)))
-    .run();
-  if (result.changes === 0) {
+    .returning({ id: productImages.id });
+  if (updated.length === 0) {
     throw new AppError("That image is not attached to this product.");
   }
 }
 
-export function toggleProductFlag(productId: number, flag: "isFeatured" | "isActive"): boolean {
+export async function toggleProductFlag(productId: number, flag: "isFeatured" | "isActive"): Promise<boolean> {
   const db = getDb();
-  const current = db.select({ value: products[flag] }).from(products).where(eq(products.id, productId)).get();
+  const currentRows = await db.select({ value: products[flag] }).from(products).where(eq(products.id, productId));
+  const current = currentRows[0];
   if (!current) throw new AppError("That product no longer exists.");
   const next = !current.value;
   // Same publishing safeguard as the product form: hidden → published needs
   // an approved primary image. Unpublishing is always allowed.
-  if (flag === "isActive" && next && !hasApprovedPrimaryImage(productId)) {
+  if (flag === "isActive" && next && !(await hasApprovedPrimaryImage(db, productId))) {
     throw new AppError(
       "Publishing needs an approved primary image first. Approve the main photo on this product, then publish.",
     );
   }
-  db.update(products).set({ [flag]: next, updatedAt: new Date() }).where(eq(products.id, productId)).run();
+  await db.update(products).set({ [flag]: next, updatedAt: new Date() }).where(eq(products.id, productId));
   return next;
 }
 
@@ -421,7 +411,7 @@ export interface ParsedCategoryForm {
   imageMediaId: number | null;
 }
 
-export function parseCategoryForm(form: FormData, categoryId?: number): ParsedCategoryForm | FieldErrors {
+export async function parseCategoryForm(form: FormData, categoryId?: number): Promise<ParsedCategoryForm | FieldErrors> {
   const reader = new FormReader(form);
   const errors: FieldErrors = reader.errors;
 
@@ -437,7 +427,7 @@ export function parseCategoryForm(form: FormData, categoryId?: number): ParsedCa
 
   if (Object.keys(errors).length > 0 || !requestedSlug) return errors;
 
-  const slug = findAvailableSlug(requestedSlug, (candidate) => isCategorySlugTaken(candidate, categoryId));
+  const slug = await findAvailableSlug(requestedSlug, (candidate) => isCategorySlugTaken(candidate, categoryId));
   return {
     name,
     slug,
@@ -450,75 +440,79 @@ export function parseCategoryForm(form: FormData, categoryId?: number): ParsedCa
   };
 }
 
-export function createCategory(parsed: ParsedCategoryForm): number {
-  const row = getDb()
+export async function createCategory(parsed: ParsedCategoryForm): Promise<number> {
+  const rows = await getDb()
     .insert(categories)
     .values({ ...parsed, isSystem: false })
-    .returning({ id: categories.id })
-    .get();
-  return row!.id;
+    .returning({ id: categories.id });
+  return rows[0]!.id;
 }
 
-export function updateCategory(categoryId: number, parsed: ParsedCategoryForm): void {
+export async function updateCategory(categoryId: number, parsed: ParsedCategoryForm): Promise<void> {
   const db = getDb();
-  const existing = db.select().from(categories).where(eq(categories.id, categoryId)).get();
+  const existingRows = await db.select().from(categories).where(eq(categories.id, categoryId));
+  const existing = existingRows[0];
   if (!existing) throw new AppError("That category no longer exists.");
 
   // System categories keep their slug so storefront links stay stable.
   const slug = existing.isSystem ? existing.slug : parsed.slug;
-  db.update(categories)
+  await db
+    .update(categories)
     .set({ ...parsed, slug, updatedAt: new Date() })
-    .where(eq(categories.id, categoryId))
-    .run();
-  if (existing.slug !== slug) recordSlugRedirect("category", existing.slug, categoryId);
+    .where(eq(categories.id, categoryId));
+  if (existing.slug !== slug) await recordSlugRedirect("category", existing.slug, categoryId);
 }
 
 /**
  * Deletes a non-system category that has no products. Returns a
  * user-facing error message when deletion is not safe.
  */
-export function deleteCategory(categoryId: number): string | null {
+export async function deleteCategory(categoryId: number): Promise<string | null> {
   const db = getDb();
-  const existing = db.select().from(categories).where(eq(categories.id, categoryId)).get();
+  const existingRows = await db.select().from(categories).where(eq(categories.id, categoryId));
+  const existing = existingRows[0];
   if (!existing) return "That category no longer exists.";
   if (existing.isSystem) {
     return "The four launch categories cannot be deleted. Deactivate it instead if you no longer sell this range.";
   }
-  const productCount =
-    db.select({ n: sql<number>`count(*)` }).from(products).where(eq(products.categoryId, categoryId)).get()?.n ?? 0;
+  const countRows = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(products)
+    .where(eq(products.categoryId, categoryId));
+  const productCount = countRows[0]?.n ?? 0;
   if (productCount > 0) {
     return `This category still has ${productCount} product(s). Move them to another category first.`;
   }
-  db.delete(categories).where(eq(categories.id, categoryId)).run();
+  await db.delete(categories).where(eq(categories.id, categoryId));
   return null;
 }
 
-export function createSubcategory(categoryId: number, name: string): string | null {
+export async function createSubcategory(categoryId: number, name: string): Promise<string | null> {
   const trimmed = name.trim();
   if (trimmed.length < 1) return "Enter a name.";
   if (trimmed.length > 60) return "Keep the name under 60 characters.";
   const db = getDb();
-  const slug = findAvailableSlug(slugify(trimmed) || "group", (candidate) =>
-    db
+  const slug = await findAvailableSlug(slugify(trimmed) || "group", async (candidate) => {
+    const hit = await db
       .select({ id: subcategories.id })
       .from(subcategories)
-      .where(and(eq(subcategories.categoryId, categoryId), eq(subcategories.slug, candidate)))
-      .get() !== undefined,
-  );
-  db.insert(subcategories).values({ categoryId, name: trimmed, slug }).run();
+      .where(and(eq(subcategories.categoryId, categoryId), eq(subcategories.slug, candidate)));
+    return hit.length > 0;
+  });
+  await db.insert(subcategories).values({ categoryId, name: trimmed, slug });
   return null;
 }
 
-export function renameSubcategory(subcategoryId: number, name: string): string | null {
+export async function renameSubcategory(subcategoryId: number, name: string): Promise<string | null> {
   const trimmed = name.trim();
   if (trimmed.length < 1) return "Enter a name.";
-  getDb().update(subcategories).set({ name: trimmed }).where(eq(subcategories.id, subcategoryId)).run();
+  await getDb().update(subcategories).set({ name: trimmed }).where(eq(subcategories.id, subcategoryId));
   return null;
 }
 
-export function deleteSubcategory(subcategoryId: number): void {
+export async function deleteSubcategory(subcategoryId: number): Promise<void> {
   // Products keep their data; the reference is set to NULL.
-  getDb().delete(subcategories).where(eq(subcategories.id, subcategoryId)).run();
+  await getDb().delete(subcategories).where(eq(subcategories.id, subcategoryId));
 }
 
 /* ────────────────────────────────────────────────────────────────
@@ -534,41 +528,45 @@ export interface AdminProductListQuery {
   page?: number;
 }
 
-export function listProductsForAdmin(query: AdminProductListQuery) {
+export async function listProductsForAdmin(query: AdminProductListQuery) {
   const db = getDb();
   const perPage = 20;
   const page = Math.max(query.page ?? 1, 1);
 
   const conditions: (SQL | undefined)[] = [];
   if (query.q) {
+    // PostgreSQL's LIKE is case-sensitive; ILIKE keeps the previous
+    // case-insensitive admin search behaviour.
     const like = `%${query.q.replace(/[%_]/g, (c) => `\\${c}`)}%`;
-    conditions.push(sql`(${products.name} like ${like} escape '\\' or coalesce(${products.sku}, '') like ${like} escape '\\')`);
+    conditions.push(sql`(${products.name} ilike ${like} escape '\\' or coalesce(${products.sku}, '') ilike ${like} escape '\\')`);
   }
   if (query.categoryId) conditions.push(eq(products.categoryId, query.categoryId));
   if (query.status === "published") conditions.push(eq(products.isActive, true));
   if (query.status === "hidden") conditions.push(eq(products.isActive, false));
   if (query.status === "featured") conditions.push(eq(products.isFeatured, true));
 
+  const filteredWhere = and(...conditions.filter((c): c is SQL => c !== undefined));
+
   // Readiness is derived from image rows, so it filters by id set: resolve
   // the matching products first, then constrain the main query to them.
   if (query.imageStatus) {
-    const ids = db
-      .select({ id: products.id })
-      .from(products)
-      .where(and(...conditions.filter((c): c is SQL => c !== undefined)))
-      .all()
-      .map((row) => row.id);
-    const matching = [...summarizeProductImages(ids).entries()]
+    const ids = (
+      await db
+        .select({ id: products.id })
+        .from(products)
+        .where(filteredWhere)
+    ).map((row) => row.id);
+    const matching = [...(await summarizeProductImages(ids)).entries()]
       .filter(([, summary]) => summary.readiness === query.imageStatus)
       .map(([id]) => id);
     conditions.push(matching.length > 0 ? inArray(products.id, matching) : sql`0 = 1`);
   }
   const where = and(...conditions.filter((c): c is SQL => c !== undefined));
 
-  const total =
-    db.select({ n: sql<number>`count(*)` }).from(products).where(where).get()?.n ?? 0;
+  const totalRows = await db.select({ n: sql<number>`count(*)::int` }).from(products).where(where);
+  const total = totalRows[0]?.n ?? 0;
 
-  const rows = db
+  const rows = await db
     .select({
       id: products.id,
       name: products.name,
@@ -587,10 +585,9 @@ export function listProductsForAdmin(query: AdminProductListQuery) {
     .where(where)
     .orderBy(asc(products.sortOrder), desc(products.updatedAt))
     .limit(perPage)
-    .offset((page - 1) * perPage)
-    .all();
+    .offset((page - 1) * perPage);
 
-  const images = summarizeProductImages(rows.map((row) => row.id));
+  const images = await summarizeProductImages(rows.map((row) => row.id));
   return { rows, images, total, page, perPage, pageCount: Math.max(1, Math.ceil(total / perPage)) };
 }
 
@@ -599,7 +596,7 @@ export function priceInput(cents: number | null): string {
   return centsToInput(cents);
 }
 
-export function listAllCategoriesForAdmin() {
+export async function listAllCategoriesForAdmin() {
   return getDb()
     .select({
       id: categories.id,
@@ -614,20 +611,18 @@ export function listAllCategoriesForAdmin() {
       imageMediaId: categories.imageMediaId,
     })
     .from(categories)
-    .orderBy(asc(categories.sortOrder), asc(categories.id))
-    .all();
+    .orderBy(asc(categories.sortOrder), asc(categories.id));
 }
 
-export function listSubcategoriesForAdmin(categoryId: number) {
+export async function listSubcategoriesForAdmin(categoryId: number) {
   return getDb()
     .select()
     .from(subcategories)
     .where(eq(subcategories.categoryId, categoryId))
-    .orderBy(asc(subcategories.sortOrder), asc(subcategories.id))
-    .all();
+    .orderBy(asc(subcategories.sortOrder), asc(subcategories.id));
 }
 
-export function listProductImagesForAdmin(productId: number) {
+export async function listProductImagesForAdmin(productId: number) {
   return getDb()
     .select({
       mediaId: productImages.mediaId,
@@ -638,42 +633,38 @@ export function listProductImagesForAdmin(productId: number) {
     })
     .from(productImages)
     .where(eq(productImages.productId, productId))
-    .orderBy(asc(productImages.sortOrder), asc(productImages.id))
-    .all();
+    .orderBy(asc(productImages.sortOrder), asc(productImages.id));
 }
 
-export function subcategoryOptionsForSelect(categoryId: number) {
+export async function subcategoryOptionsForSelect(categoryId: number) {
   return getDb()
     .select({ id: subcategories.id, name: subcategories.name })
     .from(subcategories)
     .where(eq(subcategories.categoryId, categoryId))
-    .orderBy(asc(subcategories.sortOrder))
-    .all();
+    .orderBy(asc(subcategories.sortOrder));
 }
 
 /** Every subcategory with its parent id — for the product form's grouped select. */
-export function listAllSubcategoriesForAdmin(): { id: number; name: string; categoryId: number }[] {
+export async function listAllSubcategoriesForAdmin(): Promise<{ id: number; name: string; categoryId: number }[]> {
   return getDb()
     .select({ id: subcategories.id, name: subcategories.name, categoryId: subcategories.categoryId })
     .from(subcategories)
-    .orderBy(asc(subcategories.sortOrder), asc(subcategories.id))
-    .all();
+    .orderBy(asc(subcategories.sortOrder), asc(subcategories.id));
 }
 
-export function countProductsByCategory(): Map<number, { total: number; active: number }> {
-  const rows = getDb()
+export async function countProductsByCategory(): Promise<Map<number, { total: number; active: number }>> {
+  const rows = await getDb()
     .select({
       categoryId: products.categoryId,
-      total: sql<number>`count(*)`,
-      active: sql<number>`sum(case when ${products.isActive} = 1 then 1 else 0 end)`,
+      total: sql<number>`count(*)::int`,
+      active: sql<number>`sum(case when ${products.isActive} then 1 else 0 end)::int`,
     })
     .from(products)
-    .groupBy(products.categoryId)
-    .all();
+    .groupBy(products.categoryId);
   return new Map(rows.map((row) => [row.categoryId, { total: row.total, active: row.active }]));
 }
 
-export function productsInCategories(categoryIds: number[]) {
+export async function productsInCategories(categoryIds: number[]) {
   if (categoryIds.length === 0) return [];
-  return getDb().select({ id: products.id }).from(products).where(inArray(products.categoryId, categoryIds)).all();
+  return getDb().select({ id: products.id }).from(products).where(inArray(products.categoryId, categoryIds));
 }

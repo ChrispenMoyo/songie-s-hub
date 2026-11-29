@@ -11,7 +11,7 @@ export default async function DeleteProductPage({ params }: { params: Promise<{ 
   const productId = Number(id);
   if (!Number.isInteger(productId) || productId <= 0) notFound();
 
-  const product = getProductById(productId);
+  const product = await getProductById(productId);
   if (!product) notFound();
 
   return (

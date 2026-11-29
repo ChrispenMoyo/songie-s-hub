@@ -17,8 +17,8 @@ export const metadata: Metadata = {
 
 export default async function CartPage() {
   const items = await readCartCookie();
-  const cart = computeCartView(items);
-  const settings = getStoreSettings();
+  const cart = await computeCartView(items);
+  const settings = await getStoreSettings();
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 md:py-14">

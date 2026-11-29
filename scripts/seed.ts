@@ -46,18 +46,16 @@ const LAUNCH_CATEGORIES = [
   },
 ];
 
-function main(): void {
+async function main(): Promise<void> {
   const db = getDb();
 
   for (const category of LAUNCH_CATEGORIES) {
-    const existing = db.select({ id: categories.id }).from(categories).where(eq(categories.slug, category.slug)).get();
-    if (existing) {
+    const existing = await db.select({ id: categories.id }).from(categories).where(eq(categories.slug, category.slug));
+    if (existing.length > 0) {
       console.log(`category "${category.slug}" already exists — skipped`);
       continue;
     }
-    db.insert(categories)
-      .values({ ...category, isSystem: true })
-      .run();
+    await db.insert(categories).values({ ...category, isSystem: true });
     console.log(`created category "${category.name}"`);
   }
 
@@ -65,12 +63,12 @@ function main(): void {
     [STORE_SETTINGS_KEY, DEFAULT_STORE_SETTINGS],
     [HOMEPAGE_SETTINGS_KEY, DEFAULT_HOMEPAGE_SETTINGS],
   ] as const) {
-    const existing = db.select({ key: storeSettings.key }).from(storeSettings).where(eq(storeSettings.key, key)).get();
-    if (existing) {
+    const existing = await db.select({ key: storeSettings.key }).from(storeSettings).where(eq(storeSettings.key, key));
+    if (existing.length > 0) {
       console.log(`settings "${key}" already exist — skipped`);
       continue;
     }
-    db.insert(storeSettings).values({ key, value: JSON.stringify(value) }).run();
+    await db.insert(storeSettings).values({ key, value: JSON.stringify(value) });
     console.log(`created settings "${key}"`);
   }
 
@@ -78,10 +76,10 @@ function main(): void {
 }
 
 try {
-  main();
+  await main();
 } catch (error) {
   console.error("seed failed:", error);
   process.exitCode = 1;
 } finally {
-  closeDb();
+  await closeDb();
 }

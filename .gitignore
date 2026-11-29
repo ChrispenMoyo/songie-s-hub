@@ -47,3 +47,4 @@ songies_hub_product_and_service_intake_form.pdf
 
 # vercel cli pulled local env (contains only an OIDC token)
 .env.local
+songies_hub_production_investigation_postgresql_migration_prompt.md

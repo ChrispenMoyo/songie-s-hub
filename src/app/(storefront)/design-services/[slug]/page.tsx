@@ -15,7 +15,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const service = getServiceBySlug(slug);
+  const service = await getServiceBySlug(slug);
   if (!service) return { title: "Service not found" };
   return {
     title: service.metaTitle ?? service.name,
@@ -33,11 +33,11 @@ export default async function ServiceDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const service = getServiceBySlug(slug);
+  const service = await getServiceBySlug(slug);
 
   if (!service) {
-    const redirectedId = findServiceSlugRedirect(slug);
-    const target = redirectedId !== null ? getServiceById(redirectedId) : null;
+    const redirectedId = await findServiceSlugRedirect(slug);
+    const target = redirectedId !== null ? await getServiceById(redirectedId) : null;
     if (target?.isActive) permanentRedirect(`/design-services/${target.slug}`);
     notFound();
   }

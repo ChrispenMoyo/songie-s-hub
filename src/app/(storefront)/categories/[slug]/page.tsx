@@ -18,7 +18,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const category = getCategoryBySlug(slug);
+  const category = await getCategoryBySlug(slug);
   if (!category) return { title: "Category not found" };
   return {
     title: category.name,
@@ -39,18 +39,18 @@ export default async function CategoryPage({
   const { slug } = await params;
   const browserParams = await searchParams;
 
-  const category = getCategoryBySlug(slug);
+  const category = await getCategoryBySlug(slug);
   if (!category) {
     // A renamed category? Send old links to the new home with a 301.
-    const redirectedSlug = findCategorySlugRedirect(slug);
-    const target = redirectedSlug !== null ? getCategoryById(redirectedSlug) : null;
+    const redirectedSlug = await findCategorySlugRedirect(slug);
+    const target = redirectedSlug !== null ? await getCategoryById(redirectedSlug) : null;
     if (target?.isActive && target.kind === "products") {
       permanentRedirect(`/categories/${target.slug}`);
     }
     notFound();
   }
 
-  const subcategories = listSubcategories(category.id);
+  const subcategories = await listSubcategories(category.id);
 
   return (
     <>

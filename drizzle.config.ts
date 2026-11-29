@@ -1,12 +1,15 @@
 import { defineConfig } from "drizzle-kit";
 
 export default defineConfig({
-  dialect: "sqlite",
+  dialect: "postgresql",
   schema: "./src/lib/db/schema.ts",
   out: "./drizzle",
   dbCredentials: {
-    // Only used by `drizzle-kit studio` / `migrate` wrappers. Our own
-    // `pnpm db:migrate` script applies the SQL files in ./drizzle.
-    url: process.env.DATABASE_PATH ?? "./data/songies-hub.db",
+    // Only used by `drizzle-kit studio`. Our own `pnpm db:migrate` script
+    // applies the SQL files in ./drizzle; prefer the direct (unpooled) URL.
+    url:
+      process.env.DATABASE_URL_UNPOOLED ??
+      process.env.DATABASE_URL ??
+      "",
   },
 });

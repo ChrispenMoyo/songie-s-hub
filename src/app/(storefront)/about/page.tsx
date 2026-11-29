@@ -12,8 +12,8 @@ export const metadata: Metadata = {
   alternates: { canonical: "/about" },
 };
 
-export default function AboutPage() {
-  const settings = getStoreSettings();
+export default async function AboutPage() {
+  const settings = await getStoreSettings();
   return (
     <Section labelledBy="about-heading" className="max-w-none">
       <div className="mx-auto max-w-2xl">

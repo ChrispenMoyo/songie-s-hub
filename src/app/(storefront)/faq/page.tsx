@@ -47,8 +47,8 @@ const FAQS = [
   },
 ];
 
-export default function FaqPage() {
-  const settings = getStoreSettings();
+export default async function FaqPage() {
+  const settings = await getStoreSettings();
   return (
     <Section labelledBy="faq-heading">
       <div className="mx-auto max-w-2xl">

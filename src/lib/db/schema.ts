@@ -1,4 +1,15 @@
-import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import {
+  boolean,
+  customType,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  serial,
+  text,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
 import {
   ADMIN_ROLES,
   CATEGORY_KINDS,
@@ -14,19 +25,30 @@ import type { DesignEnquiryDetails, EnquiryOrderItem } from "./types";
  *  Shared column helpers
  * ──────────────────────────────────────────────────────────────── */
 
-const id = () => integer("id").primaryKey({ autoIncrement: true });
+/** `tsvector` column maintained by the search triggers (see search-schema.ts). */
+const tsvector = customType<{ data: string; driverData: string }>({
+  dataType() {
+    return "tsvector";
+  },
+});
+
+const id = () => serial("id").primaryKey();
 const now = () => new Date();
-const createdAt = () => integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(now);
+const createdAt = () =>
+  timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().$defaultFn(now);
 const updatedAt = () =>
-  integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(now).$onUpdate(now);
-const bool = (name: string) => integer(name, { mode: "boolean" }).notNull();
+  timestamp("updated_at", { withTimezone: true, mode: "date" })
+    .notNull()
+    .$defaultFn(now)
+    .$onUpdate(now);
+const bool = (name: string) => boolean(name).notNull();
 const sortOrder = () => integer("sort_order").notNull().default(0);
 
 /* ────────────────────────────────────────────────────────────────
  *  Admin users & sessions
  * ──────────────────────────────────────────────────────────────── */
 
-export const adminUsers = sqliteTable(
+export const adminUsers = pgTable(
   "admin_users",
   {
     id: id(),
@@ -35,26 +57,26 @@ export const adminUsers = sqliteTable(
     name: text("name").notNull(),
     /** `scrypt$N$r$p$salt$key` — see lib/server/password.ts. Never a plain password. */
     passwordHash: text("password_hash").notNull(),
-    role: text("role", { enum: ADMIN_ROLES }).notNull().default("manager"),
+    role: text("role").$type<(typeof ADMIN_ROLES)[number]>().notNull().default("manager"),
     isActive: bool("is_active").default(true),
     failedLoginAttempts: integer("failed_login_attempts").notNull().default(0),
-    lockedUntil: integer("locked_until", { mode: "timestamp_ms" }),
-    lastLoginAt: integer("last_login_at", { mode: "timestamp_ms" }),
+    lockedUntil: timestamp("locked_until", { withTimezone: true, mode: "date" }),
+    lastLoginAt: timestamp("last_login_at", { withTimezone: true, mode: "date" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [uniqueIndex("admin_users_email_unique").on(t.email)],
 );
 
-export const adminSessions = sqliteTable("admin_sessions", {
+export const adminSessions = pgTable("admin_sessions", {
   /** SHA-256 hex digest of the opaque browser token, so a leaked database yields no usable sessions. */
   id: text("id").primaryKey(),
   userId: integer("user_id")
     .notNull()
     .references(() => adminUsers.id, { onDelete: "cascade" }),
   createdAt: createdAt(),
-  expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
-  lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }).notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }).notNull(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true, mode: "date" }).notNull(),
   userAgent: text("user_agent"),
 });
 
@@ -62,9 +84,9 @@ export const adminSessions = sqliteTable("admin_sessions", {
  *  Media
  * ──────────────────────────────────────────────────────────────── */
 
-export const media = sqliteTable("media", {
+export const media = pgTable("media", {
   id: id(),
-  /** Driver-relative key, e.g. `uploads/2026/11/<random>.webp`. Never a client-supplied path. */
+  /** Storage-relative key, e.g. `uploads/2026/11/<random>.webp`. Never a client-supplied path. */
   storageKey: text("storage_key").notNull(),
   originalFileName: text("original_file_name"),
   mimeType: text("mime_type").notNull(),
@@ -79,7 +101,7 @@ export const media = sqliteTable("media", {
  *  Categories & subcategories
  * ──────────────────────────────────────────────────────────────── */
 
-export const categories = sqliteTable(
+export const categories = pgTable(
   "categories",
   {
     id: id(),
@@ -89,7 +111,7 @@ export const categories = sqliteTable(
      * `products` categories are browsed at /categories/[slug]. The one
      * `services` category is a navigation entry that leads to /design-services.
      */
-    kind: text("kind", { enum: CATEGORY_KINDS }).notNull().default("products"),
+    kind: text("kind").$type<(typeof CATEGORY_KINDS)[number]>().notNull().default("products"),
     tagline: text("tagline"),
     description: text("description"),
     imageMediaId: integer("image_media_id").references(() => media.id, { onDelete: "set null" }),
@@ -103,7 +125,7 @@ export const categories = sqliteTable(
   (t) => [uniqueIndex("categories_slug_unique").on(t.slug)],
 );
 
-export const subcategories = sqliteTable(
+export const subcategories = pgTable(
   "subcategories",
   {
     id: id(),
@@ -122,7 +144,7 @@ export const subcategories = sqliteTable(
  *  Products, options & images
  * ──────────────────────────────────────────────────────────────── */
 
-export const products = sqliteTable(
+export const products = pgTable(
   "products",
   {
     id: id(),
@@ -144,7 +166,8 @@ export const products = sqliteTable(
     currency: text("currency").notNull().default("USD"),
     /** Only shown when set AND greater than price — a genuine, owner-configured comparison. */
     compareAtPriceCents: integer("compare_at_price_cents"),
-    availability: text("availability", { enum: PRODUCT_AVAILABILITY })
+    availability: text("availability")
+      .$type<(typeof PRODUCT_AVAILABILITY)[number]>()
       .notNull()
       .default("in_stock"),
     /** `null` = stock is not tracked for this product. */
@@ -155,6 +178,12 @@ export const products = sqliteTable(
     sortOrder: sortOrder(),
     metaTitle: text("meta_title"),
     metaDescription: text("meta_description"),
+    /**
+     * Search document kept in sync by triggers (products_search_biu /
+     * categories_search_bu) and queried with to_tsquery + ts_rank. Never
+     * written by application code.
+     */
+    searchVector: tsvector("search_vector"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -163,11 +192,12 @@ export const products = sqliteTable(
     uniqueIndex("products_sku_unique").on(t.sku),
     index("products_category_idx").on(t.categoryId),
     index("products_list_idx").on(t.isActive, t.isFeatured, t.sortOrder),
+    index("products_search_idx").using("gin", t.searchVector),
   ],
 );
 
 /** An option group, e.g. "Size" or "Scent". */
-export const productOptions = sqliteTable(
+export const productOptions = pgTable(
   "product_options",
   {
     id: id(),
@@ -185,7 +215,7 @@ export const productOptions = sqliteTable(
  * choice the customer makes; a group with one value is shown as a spec line.
  * Either way every value feeds the catalogue's attribute filters.
  */
-export const productOptionValues = sqliteTable(
+export const productOptionValues = pgTable(
   "product_option_values",
   {
     id: id(),
@@ -202,7 +232,7 @@ export const productOptionValues = sqliteTable(
 );
 
 /** Gallery ordering lives here (position 0 = primary image); `media` holds the file itself. */
-export const productImages = sqliteTable(
+export const productImages = pgTable(
   "product_images",
   {
     id: id(),
@@ -219,7 +249,8 @@ export const productImages = sqliteTable(
      * Owner-verified state of this image as a picture of THIS product.
      * Defaults to `pending_review` — uploading alone never certifies a match.
      */
-    approvalStatus: text("approval_status", { enum: PRODUCT_IMAGE_STATUSES })
+    approvalStatus: text("approval_status")
+      .$type<(typeof PRODUCT_IMAGE_STATUSES)[number]>()
       .notNull()
       .default("pending_review"),
   },
@@ -234,7 +265,7 @@ export const productImages = sqliteTable(
  *  Design services
  * ──────────────────────────────────────────────────────────────── */
 
-export const designServices = sqliteTable(
+export const designServices = pgTable(
   "design_services",
   {
     id: id(),
@@ -262,7 +293,7 @@ export const designServices = sqliteTable(
   (t) => [uniqueIndex("design_services_slug_unique").on(t.slug)],
 );
 
-export const serviceImages = sqliteTable(
+export const serviceImages = pgTable(
   "service_images",
   {
     id: id(),
@@ -290,27 +321,27 @@ export const serviceImages = sqliteTable(
  * Nothing here is ever marked paid, and `draft` is the only status a
  * visitor's action can produce.
  */
-export const enquiries = sqliteTable(
+export const enquiries = pgTable(
   "enquiries",
   {
     id: id(),
     /** Human-readable, e.g. `SH-O-000123`. Quoted in the WhatsApp message. */
     reference: text("reference").notNull(),
-    type: text("type", { enum: ENQUIRY_TYPES }).notNull(),
-    status: text("status", { enum: ENQUIRY_STATUSES }).notNull().default("draft"),
+    type: text("type").$type<(typeof ENQUIRY_TYPES)[number]>().notNull(),
+    status: text("status").$type<(typeof ENQUIRY_STATUSES)[number]>().notNull().default("draft"),
     serviceId: integer("service_id").references(() => designServices.id, { onDelete: "set null" }),
     customerName: text("customer_name"),
     deliveryArea: text("delivery_area"),
     notes: text("notes"),
-    itemsJson: text("items_json", { mode: "json" }).$type<EnquiryOrderItem[]>(),
-    detailsJson: text("details_json", { mode: "json" }).$type<DesignEnquiryDetails[]>(),
+    itemsJson: jsonb("items_json").$type<EnquiryOrderItem[]>(),
+    detailsJson: jsonb("details_json").$type<DesignEnquiryDetails[]>(),
     /** Only set when every line had a known price in a single currency. */
     totalCents: integer("total_cents"),
     currency: text("currency"),
     /** The exact text that was placed in the WhatsApp link. */
     whatsappMessage: text("whatsapp_message").notNull(),
     adminNote: text("admin_note"),
-    statusChangedAt: integer("status_changed_at", { mode: "timestamp_ms" }),
+    statusChangedAt: timestamp("status_changed_at", { withTimezone: true, mode: "date" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -324,7 +355,7 @@ export const enquiries = sqliteTable(
  *  Store settings (typed JSON documents, keyed)
  * ──────────────────────────────────────────────────────────────── */
 
-export const storeSettings = sqliteTable("store_settings", {
+export const storeSettings = pgTable("store_settings", {
   key: text("key").primaryKey(),
   /** JSON-encoded document. Shape is enforced by lib/settings schemas. */
   value: text("value").notNull(),
@@ -336,11 +367,11 @@ export const storeSettings = sqliteTable("store_settings", {
  * ──────────────────────────────────────────────────────────────── */
 
 /** When an owner changes a slug, the old one is remembered so existing links keep working. */
-export const slugRedirects = sqliteTable(
+export const slugRedirects = pgTable(
   "slug_redirects",
   {
     id: id(),
-    entity: text("entity", { enum: SLUG_REDIRECT_ENTITIES }).notNull(),
+    entity: text("entity").$type<(typeof SLUG_REDIRECT_ENTITIES)[number]>().notNull(),
     oldSlug: text("old_slug").notNull(),
     entityId: integer("entity_id").notNull(),
     createdAt: createdAt(),

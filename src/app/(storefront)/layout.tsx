@@ -7,7 +7,7 @@ import { StoreHeader } from "@/components/store-header";
 export const dynamic = "force-dynamic";
 
 export default async function StorefrontLayout({ children }: { children: React.ReactNode }) {
-  const settings = getStoreSettings();
+  const settings = await getStoreSettings();
   const cartCount = await cartLineCount();
 
   return (

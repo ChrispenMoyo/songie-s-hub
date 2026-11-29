@@ -81,7 +81,7 @@ async function main(): Promise<void> {
     throw new Error("Enter a valid email address.");
   }
 
-  const existing = getDb().select().from(adminUsers).where(eq(adminUsers.email, email)).get();
+  const existing = (await getDb().select().from(adminUsers).where(eq(adminUsers.email, email)))[0];
 
   if (args.command === "create" && existing) {
     throw new Error(`An admin with email ${email} already exists. Use reset-password to change the password.`);
@@ -99,11 +99,10 @@ async function main(): Promise<void> {
     console.log(`Created admin #${id} (${email}, role: ${role}).`);
   } else {
     const { hashPassword } = await import("../src/lib/server/password");
-    getDb()
+    await getDb()
       .update(adminUsers)
       .set({ passwordHash: await hashPassword(password), failedLoginAttempts: 0, lockedUntil: null })
-      .where(eq(adminUsers.email, email))
-      .run();
+      .where(eq(adminUsers.email, email));
     console.log(`Password reset for ${email}. All existing sessions remain valid; sign in again.`);
   }
 

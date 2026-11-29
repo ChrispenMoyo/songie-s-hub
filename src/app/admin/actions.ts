@@ -77,15 +77,15 @@ export async function logoutAction(): Promise<void> {
 
 export async function createProductAction(formData: FormData): Promise<void> {
   await requireAdmin();
-  const settings = getStoreSettings();
-  const parsed = parseProductForm(formData, { currency: settings.currency });
+  const settings = await getStoreSettings();
+  const parsed = await parseProductForm(formData, { currency: settings.currency });
   if (isFieldErrors(parsed)) {
     redirectWithErrors("/admin/products/new", parsed, formData);
   }
   const safe = parsed;
   const requestedPublish = safe.values.isActive;
   const uploads = await uploadsFor(formData, "images");
-  const productId = createProduct(safe, uploads);
+  const productId = await createProduct(safe, uploads);
   refreshStorefront();
   // New products always save as a draft (publishing requires an approved
   // primary image, which cannot exist yet) — tell the owner why.
@@ -100,15 +100,15 @@ export async function updateProductAction(formData: FormData): Promise<void> {
   const productId = Number(formData.get("id"));
   if (!Number.isInteger(productId) || productId <= 0) redirect("/admin/products");
 
-  const settings = getStoreSettings();
-  const parsed = parseProductForm(formData, { currency: settings.currency, productId });
+  const settings = await getStoreSettings();
+  const parsed = await parseProductForm(formData, { currency: settings.currency, productId });
   if (isFieldErrors(parsed)) {
     redirectWithErrors(`/admin/products/${productId}/edit`, parsed, formData);
   }
   const safe = parsed;
   try {
     const uploads = await uploadsFor(formData, "images");
-    updateProduct(productId, safe, uploads);
+    await updateProduct(productId, safe, uploads);
   } catch (error) {
     if (error instanceof AppError) {
       redirectWithErrors(`/admin/products/${productId}/edit`, { _form: error.message }, formData);
@@ -123,7 +123,7 @@ export async function deleteProductAction(formData: FormData): Promise<void> {
   await requireAdmin();
   const productId = Number(formData.get("id"));
   if (Number.isInteger(productId) && productId > 0) {
-    deleteProduct(productId);
+    await deleteProduct(productId);
   }
   refreshStorefront();
   redirect("/admin/products?deleted=1");
@@ -135,7 +135,7 @@ export async function toggleProductFlagAction(formData: FormData): Promise<void>
   const flag = formData.get("flag") === "isFeatured" ? "isFeatured" : "isActive";
   if (Number.isInteger(productId) && productId > 0) {
     try {
-      toggleProductFlag(productId, flag);
+      await toggleProductFlag(productId, flag);
     } catch (error) {
       if (error instanceof AppError) {
         // e.g. publishing without an approved primary image.
@@ -162,7 +162,7 @@ export async function setProductImageStatusAction(formData: FormData): Promise<v
     Number.isInteger(mediaId) &&
     isProductImageStatus(status)
   ) {
-    setProductImageStatus(productId, mediaId, status);
+    await setProductImageStatus(productId, mediaId, status);
   }
   revalidatePath(`/admin/products/${productId}/edit`);
   revalidatePath("/admin/products");
@@ -173,12 +173,12 @@ export async function setProductImageStatusAction(formData: FormData): Promise<v
 
 export async function createCategoryAction(formData: FormData): Promise<void> {
   await requireAdmin();
-  const parsed = parseCategoryForm(formData);
+  const parsed = await parseCategoryForm(formData);
   if (isFieldErrors(parsed)) {
     redirectWithErrors("/admin/categories/new", parsed, formData);
   }
   const [upload] = await uploadsFor(formData, "image");
-  const categoryId = createCategory({
+  const categoryId = await createCategory({
     ...parsed,
     imageMediaId: upload?.mediaId ?? parsed.imageMediaId,
   });
@@ -190,13 +190,13 @@ export async function updateCategoryAction(formData: FormData): Promise<void> {
   await requireAdmin();
   const categoryId = Number(formData.get("id"));
   if (!Number.isInteger(categoryId) || categoryId <= 0) redirect("/admin/categories");
-  const parsed = parseCategoryForm(formData, categoryId);
+  const parsed = await parseCategoryForm(formData, categoryId);
   if (isFieldErrors(parsed)) {
     redirectWithErrors(`/admin/categories/${categoryId}/edit`, parsed, formData);
   }
   try {
     const [upload] = await uploadsFor(formData, "image");
-    updateCategory(categoryId, {
+    await updateCategory(categoryId, {
       ...parsed,
       imageMediaId: upload?.mediaId ?? parsed.imageMediaId,
     });
@@ -214,7 +214,7 @@ export async function deleteCategoryAction(formData: FormData): Promise<void> {
   await requireAdmin();
   const categoryId = Number(formData.get("id"));
   if (Number.isInteger(categoryId) && categoryId > 0) {
-    const failure = deleteCategory(categoryId);
+    const failure = await deleteCategory(categoryId);
     if (failure) {
       redirect(`/admin/categories/${categoryId}/delete?error=${encodeURIComponent(failure)}`);
     }
@@ -228,7 +228,7 @@ export async function addSubcategoryAction(formData: FormData): Promise<void> {
   const categoryId = Number(formData.get("categoryId"));
   const name = String(formData.get("name") ?? "");
   if (!Number.isInteger(categoryId) || categoryId <= 0) redirect("/admin/categories");
-  const failure = createSubcategory(categoryId, name);
+  const failure = await createSubcategory(categoryId, name);
   revalidatePath(`/admin/categories/${categoryId}/edit`);
   refreshStorefront();
   if (failure) {
@@ -242,7 +242,7 @@ export async function renameSubcategoryAction(formData: FormData): Promise<void>
   const categoryId = Number(formData.get("categoryId"));
   const name = String(formData.get("name") ?? "");
   if (!Number.isInteger(subcategoryId) || subcategoryId <= 0) redirect("/admin/categories");
-  const failure = renameSubcategory(subcategoryId, name);
+  const failure = await renameSubcategory(subcategoryId, name);
   revalidatePath(`/admin/categories/${categoryId}/edit`);
   refreshStorefront();
   if (failure) {
@@ -255,7 +255,7 @@ export async function deleteSubcategoryAction(formData: FormData): Promise<void>
   const subcategoryId = Number(formData.get("subcategoryId"));
   const categoryId = Number(formData.get("categoryId"));
   if (Number.isInteger(subcategoryId) && subcategoryId > 0) {
-    deleteSubcategory(subcategoryId);
+    await deleteSubcategory(subcategoryId);
   }
   revalidatePath(`/admin/categories/${categoryId}/edit`);
   refreshStorefront();
@@ -265,13 +265,13 @@ export async function deleteSubcategoryAction(formData: FormData): Promise<void>
 
 export async function createServiceAction(formData: FormData): Promise<void> {
   await requireAdmin();
-  const settings = getStoreSettings();
-  const parsed = parseServiceForm(formData, { currency: settings.currency });
+  const settings = await getStoreSettings();
+  const parsed = await parseServiceForm(formData, { currency: settings.currency });
   if (isFieldErrors(parsed)) {
     redirectWithErrors("/admin/services/new", parsed, formData);
   }
   const uploads = await uploadsFor(formData, "images");
-  const serviceId = createService(parsed, uploads);
+  const serviceId = await createService(parsed, uploads);
   refreshStorefront();
   redirect(`/admin/services/${serviceId}/edit?created=1`);
 }
@@ -280,19 +280,19 @@ export async function updateServiceAction(formData: FormData): Promise<void> {
   await requireAdmin();
   const serviceId = Number(formData.get("id"));
   if (!Number.isInteger(serviceId) || serviceId <= 0) redirect("/admin/services");
-  const settings = getStoreSettings();
-  const parsed = parseServiceForm(formData, { currency: settings.currency, serviceId });
+  const settings = await getStoreSettings();
+  const parsed = await parseServiceForm(formData, { currency: settings.currency, serviceId });
   if (isFieldErrors(parsed)) {
     redirectWithErrors(`/admin/services/${serviceId}/edit`, parsed, formData);
   }
   try {
     const uploads = await uploadsFor(formData, "images");
-    updateService(serviceId, parsed, uploads);
+    await updateService(serviceId, parsed, uploads);
     // Persist per-image alt text edits from the form.
     for (const key of formData.keys()) {
       const match = key.match(/^img_alt_(\d+)$/);
       if (match?.[1]) {
-        updateServiceImageAlt(serviceId, Number(match[1]), String(formData.get(key)));
+        await updateServiceImageAlt(serviceId, Number(match[1]), String(formData.get(key)));
       }
     }
   } catch (error) {
@@ -309,7 +309,7 @@ export async function deleteServiceAction(formData: FormData): Promise<void> {
   await requireAdmin();
   const serviceId = Number(formData.get("id"));
   if (Number.isInteger(serviceId) && serviceId > 0) {
-    deleteService(serviceId);
+    await deleteService(serviceId);
   }
   refreshStorefront();
   redirect("/admin/services?deleted=1");
@@ -320,7 +320,7 @@ export async function removeServiceImageAction(formData: FormData): Promise<void
   const serviceId = Number(formData.get("serviceId") ?? formData.get("id"));
   const mediaId = Number(formData.get("mediaId"));
   if (Number.isInteger(serviceId) && Number.isInteger(mediaId)) {
-    removeServiceImage(serviceId, mediaId);
+    await removeServiceImage(serviceId, mediaId);
   }
   revalidatePath(`/admin/services/${serviceId}/edit`);
   refreshStorefront();
@@ -336,7 +336,7 @@ export async function updateEnquiryAction(formData: FormData): Promise<void> {
   if (!Number.isInteger(enquiryId) || enquiryId <= 0 || !allowed.includes(status as EnquiryStatus)) {
     redirect("/admin/orders");
   }
-  updateEnquiryStatus(enquiryId, status as EnquiryStatus, String(formData.get("adminNote") ?? "").slice(0, 1000) || null);
+  await updateEnquiryStatus(enquiryId, status as EnquiryStatus, String(formData.get("adminNote") ?? "").slice(0, 1000) || null);
   revalidatePath("/admin/orders");
 }
 
@@ -344,7 +344,7 @@ export async function deleteEnquiryAction(formData: FormData): Promise<void> {
   await requireAdmin();
   const enquiryId = Number(formData.get("id"));
   if (Number.isInteger(enquiryId) && enquiryId > 0) {
-    deleteEnquiry(enquiryId);
+    await deleteEnquiry(enquiryId);
   }
   revalidatePath("/admin/orders");
 }
@@ -367,7 +367,7 @@ export async function updateMediaAltAction(formData: FormData): Promise<void> {
   const mediaId = Number(formData.get("id"));
   const alt = String(formData.get("altText") ?? "");
   if (Number.isInteger(mediaId) && mediaId > 0) {
-    updateMediaAlt(mediaId, alt);
+    await updateMediaAlt(mediaId, alt);
   }
   revalidatePath("/admin/media");
 }
@@ -376,7 +376,7 @@ export async function deleteMediaAction(formData: FormData): Promise<void> {
   await requireAdmin();
   const mediaId = Number(formData.get("id"));
   if (Number.isInteger(mediaId) && mediaId > 0) {
-    const failure = deleteMediaIfUnused(mediaId);
+    const failure = await deleteMediaIfUnused(mediaId);
     if (failure) {
       redirect(`/admin/media?error=${encodeURIComponent(failure)}`);
     }
@@ -389,7 +389,7 @@ export async function deleteMediaAction(formData: FormData): Promise<void> {
 
 export async function saveSettingsAction(formData: FormData): Promise<void> {
   await requireAdmin();
-  const settings = getStoreSettings();
+  const settings = await getStoreSettings();
 
   const announcementEnabled = formData.get("announcementEnabled") !== null;
 
@@ -422,13 +422,13 @@ export async function saveSettingsAction(formData: FormData): Promise<void> {
     redirectWithErrors("/admin/settings", fieldErrors, formData);
   }
 
-  saveStoreSettings(parsed.data);
+  await saveStoreSettings(parsed.data);
 
   // Optional logo / favicon uploads.
   const [logo] = await uploadsFor(formData, "logo");
   const [favicon] = await uploadsFor(formData, "favicon");
   if (logo || favicon) {
-    saveStoreSettings({
+    await saveStoreSettings({
       ...parsed.data,
       logoMediaId: logo?.mediaId ?? parsed.data.logoMediaId,
       faviconMediaId: favicon?.mediaId ?? parsed.data.faviconMediaId,

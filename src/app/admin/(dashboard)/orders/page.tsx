@@ -26,8 +26,8 @@ export default async function AdminOrdersPage({
     ? (params.status as "all" | EnquiryStatus)
     : "all";
   const page = Math.max(Number(params.page ?? "1") || 1, 1);
-  const result = listEnquiriesForAdmin({ status, page });
-  const counts = enquiryCountsByStatus();
+  const result = await listEnquiriesForAdmin({ status, page });
+  const counts = await enquiryCountsByStatus();
 
   return (
     <div>

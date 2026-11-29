@@ -33,7 +33,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const product = getProductBySlug(slug);
+  const product = await getProductBySlug(slug);
   if (!product) return { title: "Product not found" };
   const title = product.metaTitle ?? product.name;
   const description =
@@ -54,17 +54,17 @@ export async function generateMetadata({
 
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const product = getProductBySlug(slug);
+  const product = await getProductBySlug(slug);
 
   if (!product) {
-    const redirectedId = findProductSlugRedirect(slug);
-    const target = redirectedId !== null ? getProductById(redirectedId) : null;
+    const redirectedId = await findProductSlugRedirect(slug);
+    const target = redirectedId !== null ? await getProductById(redirectedId) : null;
     if (target?.isActive) permanentRedirect(`/products/${target.slug}`);
     notFound();
   }
 
-  const settings = getStoreSettings();
-  const related = relatedProducts(product);
+  const settings = await getStoreSettings();
+  const related = await relatedProducts(product);
 
   // Product structured data — only when the data is complete and truthful.
   const productJsonLd =

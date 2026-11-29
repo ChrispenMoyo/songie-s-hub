@@ -8,7 +8,7 @@ import { eq } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const { appUrl } = getEnv();
   const now = new Date();
 
@@ -23,26 +23,26 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${appUrl}/terms`, lastModified: now, changeFrequency: "yearly", priority: 0.2 },
   ];
 
-  const categoryPages: MetadataRoute.Sitemap = listActiveProductCategories().map((category) => ({
+  const categoryPages: MetadataRoute.Sitemap = (await listActiveProductCategories()).map((category) => ({
     url: `${appUrl}/categories/${category.slug}`,
     lastModified: now,
     changeFrequency: "daily",
     priority: 0.8,
   }));
 
-  const productPages: MetadataRoute.Sitemap = getDb()
-    .select({ slug: products.slug, updatedAt: products.updatedAt })
-    .from(products)
-    .where(eq(products.isActive, true))
-    .all()
-    .map((row) => ({
+  const productPages: MetadataRoute.Sitemap = (
+    await getDb()
+      .select({ slug: products.slug, updatedAt: products.updatedAt })
+      .from(products)
+      .where(eq(products.isActive, true))
+    ).map((row) => ({
       url: `${appUrl}/products/${row.slug}`,
       lastModified: row.updatedAt,
       changeFrequency: "weekly" as const,
       priority: 0.7,
     }));
 
-  const servicePages: MetadataRoute.Sitemap = listActiveServices().map((service) => ({
+  const servicePages: MetadataRoute.Sitemap = (await listActiveServices()).map((service) => ({
     url: `${appUrl}/design-services/${service.slug}`,
     lastModified: now,
     changeFrequency: "monthly",

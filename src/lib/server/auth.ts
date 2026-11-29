@@ -32,11 +32,11 @@ export async function getSessionUser(): Promise<AdminSessionUser | null> {
   if (!isSessionTokenShape(token)) return null;
 
   const db = getDb();
-  const row = findValidSession(db, token);
+  const row = await findValidSession(db, token);
   if (!row) return null;
 
   try {
-    touchSession(db, row.session.id);
+    await touchSession(db, row.session.id);
   } catch {
     // A failed touch must never break an authenticated request.
   }
@@ -78,13 +78,15 @@ export async function login(email: string, password: string): Promise<LoginResul
   }
 
   const db = getDb();
-  const user = db.select().from(adminUsers).where(eq(adminUsers.email, normalizedEmail)).get();
+  const userRows = await db.select().from(adminUsers).where(eq(adminUsers.email, normalizedEmail));
+  const user = userRows[0];
 
   const failure = await verifyAgainst(user, password);
   if (failure !== null) {
     if (user) {
       const attempts = user.failedLoginAttempts + 1;
-      db.update(adminUsers)
+      await db
+        .update(adminUsers)
         .set({
           failedLoginAttempts: attempts,
           lockedUntil:
@@ -92,20 +94,19 @@ export async function login(email: string, password: string): Promise<LoginResul
               ? new Date(Date.now() + LOGIN_LOCK_MINUTES * 60 * 1000)
               : user.lockedUntil,
         })
-        .where(eq(adminUsers.id, user.id))
-        .run();
+        .where(eq(adminUsers.id, user.id));
     }
     return { ok: false, message: failure };
   }
 
   // Success: reset counters, create session, clean up old rows.
-  db.update(adminUsers)
+  await db
+    .update(adminUsers)
     .set({ failedLoginAttempts: 0, lockedUntil: null, lastLoginAt: new Date() })
-    .where(eq(adminUsers.id, user!.id))
-    .run();
+    .where(eq(adminUsers.id, user!.id));
 
   const cookieStore = await cookies();
-  const { token, expiresAt } = createSession(db, {
+  const { token, expiresAt } = await createSession(db, {
     userId: user!.id,
     userAgent: headerList.get("user-agent"),
   });
@@ -117,7 +118,7 @@ export async function login(email: string, password: string): Promise<LoginResul
     path: "/",
   });
 
-  deleteExpiredSessions(db);
+  await deleteExpiredSessions(db);
   return { ok: true };
 }
 
@@ -143,7 +144,7 @@ export async function logout(): Promise<void> {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE_NAME)?.value;
   if (isSessionTokenShape(token)) {
-    deleteSession(getDb(), token);
+    await deleteSession(getDb(), token);
   }
   store.delete(SESSION_COOKIE_NAME);
 }
@@ -160,7 +161,7 @@ export async function createAdminUser(input: {
   }
   const db = getDb();
   const passwordHash = await hashPassword(input.password);
-  const row = db
+  const rows = await db
     .insert(adminUsers)
     .values({
       email: input.email.trim().toLowerCase(),
@@ -168,7 +169,6 @@ export async function createAdminUser(input: {
       passwordHash,
       role: input.role ?? "owner",
     })
-    .returning({ id: adminUsers.id })
-    .get();
-  return row;
+    .returning({ id: adminUsers.id });
+  return rows[0]!;
 }

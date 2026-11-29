@@ -20,7 +20,7 @@ export default async function EditCategoryPage({
   const categoryId = Number(id);
   if (!Number.isInteger(categoryId) || categoryId <= 0) notFound();
 
-  const category = getCategoryById(categoryId);
+  const category = await getCategoryById(categoryId);
   if (!category) notFound();
 
   const errors: Record<string, string> = {};
@@ -31,7 +31,12 @@ export default async function EditCategoryPage({
     query.created === "1" ? "Category created." : query.saved === "1" ? "Changes saved." : undefined;
   const suberror = typeof query.suberror === "string" ? query.suberror : undefined;
   const imageKey = category.imageMediaId
-    ? getDb().select({ key: media.storageKey }).from(media).where(eq(media.id, category.imageMediaId)).get()?.key
+    ? (
+        await getDb()
+          .select({ key: media.storageKey })
+          .from(media)
+          .where(eq(media.id, category.imageMediaId))
+      )[0]?.key
     : null;
 
   return (
@@ -52,7 +57,7 @@ export default async function EditCategoryPage({
             isActive: category.isActive,
             isSystem: category.isSystem,
           }}
-          subcategories={listSubcategoriesForAdmin(category.id).map((sub) => ({ id: sub.id, name: sub.name }))}
+          subcategories={(await listSubcategoriesForAdmin(category.id)).map((sub) => ({ id: sub.id, name: sub.name }))}
           imageUrl={imageKey ? `/media/${imageKey}` : null}
           errors={errors}
           notice={notice}

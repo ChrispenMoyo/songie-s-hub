@@ -4,7 +4,7 @@ import { ServiceForm } from "../service-form";
 export const dynamic = "force-dynamic";
 
 export default async function NewServicePage() {
-  const settings = getStoreSettings();
+  const settings = await getStoreSettings();
   return (
     <div className="mx-auto max-w-3xl">
       <h1 className="text-2xl font-extrabold tracking-tight text-primary-strong">Add design service</h1>

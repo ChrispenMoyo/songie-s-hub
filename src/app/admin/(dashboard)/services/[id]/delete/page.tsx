@@ -10,7 +10,7 @@ export default async function DeleteServicePage({ params }: { params: Promise<{ 
   const serviceId = Number(id);
   if (!Number.isInteger(serviceId) || serviceId <= 0) notFound();
 
-  const service = getServiceById(serviceId);
+  const service = await getServiceById(serviceId);
   if (!service) notFound();
 
   return (

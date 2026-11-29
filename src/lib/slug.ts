@@ -23,12 +23,15 @@ export function slugify(input: string): string {
  * should also report true for anything that must not be shadowed (other
  * entities, reserved routes).
  */
-export function findAvailableSlug(base: string, isTaken: (slug: string) => boolean): string {
+export async function findAvailableSlug(
+  base: string,
+  isTaken: (slug: string) => Promise<boolean>,
+): Promise<string> {
   const root = base === "" ? "item" : base;
-  if (!isTaken(root)) return root;
+  if (!(await isTaken(root))) return root;
   for (let n = 2; n < 10_000; n += 1) {
     const candidate = `${root}-${n}`;
-    if (!isTaken(candidate)) return candidate;
+    if (!(await isTaken(candidate))) return candidate;
   }
   throw new Error(`Could not find a free slug for "${base}"`);
 }

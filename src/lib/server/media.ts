@@ -79,7 +79,7 @@ export async function ingestImage(
   const key = buildMediaKey(input.now);
   await putObject(key, output);
   try {
-    const row = getDb()
+    const rows = await getDb()
       .insert(media)
       .values({
         storageKey: key,
@@ -90,9 +90,8 @@ export async function ingestImage(
         height,
         altText: (input.altText ?? "").slice(0, 300),
       })
-      .returning({ id: media.id })
-      .get();
-    return { id: row.id, url: `/media/${key}`, width, height };
+      .returning({ id: media.id });
+    return { id: rows[0]!.id, url: `/media/${key}`, width, height };
   } catch (error) {
     // The file was stored but never recorded — remove it so the media
     // directory never accumulates invisible orphans.
@@ -112,7 +111,7 @@ export interface MediaRow {
   createdAt: Date;
 }
 
-export function listMedia(limit = 60, offset = 0): MediaRow[] {
+export async function listMedia(limit = 60, offset = 0): Promise<MediaRow[]> {
   return getDb()
     .select({
       id: media.id,
@@ -127,34 +126,34 @@ export function listMedia(limit = 60, offset = 0): MediaRow[] {
     .from(media)
     .orderBy(media.id)
     .limit(limit)
-    .offset(offset)
-    .all();
+    .offset(offset);
 }
 
-export function countMedia(): number {
-  return getDb().get<{ n: number }>(sql`select count(*) as n from ${media}`)?.n ?? 0;
+export async function countMedia(): Promise<number> {
+  const rows = await getDb().select({ n: sql<number>`count(*)::int` }).from(media);
+  return rows[0]?.n ?? 0;
 }
 
-export function updateMediaAlt(mediaId: number, altText: string): void {
-  getDb().update(media).set({ altText: altText.slice(0, 300) }).where(eq(media.id, mediaId)).run();
+export async function updateMediaAlt(mediaId: number, altText: string): Promise<void> {
+  await getDb().update(media).set({ altText: altText.slice(0, 300) }).where(eq(media.id, mediaId));
 }
 
 /** Media ids referenced anywhere: catalogue images plus the store logo/favicon. */
-export function listUsedMediaIds(): Set<number> {
+export async function listUsedMediaIds(): Promise<Set<number>> {
   const db = getDb();
   const used = new Set<number>();
-  for (const row of db.select({ mediaId: productImages.mediaId }).from(productImages).all()) {
+  for (const row of await db.select({ mediaId: productImages.mediaId }).from(productImages)) {
     used.add(row.mediaId);
   }
-  for (const row of db.select({ mediaId: serviceImages.mediaId }).from(serviceImages).all()) {
+  for (const row of await db.select({ mediaId: serviceImages.mediaId }).from(serviceImages)) {
     used.add(row.mediaId);
   }
-  for (const row of db.select({ imageId: categories.imageMediaId }).from(categories).all()) {
+  for (const row of await db.select({ imageId: categories.imageMediaId }).from(categories)) {
     if (row.imageId !== null) used.add(row.imageId);
   }
   // Store settings keep logo/favicon ids inside a JSON document — they are
   // references too and must never be offered for deletion as "unused".
-  const settings = getStoreSettings();
+  const settings = await getStoreSettings();
   if (settings.logoMediaId !== null) used.add(settings.logoMediaId);
   if (settings.faviconMediaId !== null) used.add(settings.faviconMediaId);
   return used;
@@ -164,34 +163,46 @@ export function listUsedMediaIds(): Set<number> {
  * Deletes a library item only when nothing references it. Returns a
  * user-facing error message instead of throwing, for direct form use.
  */
-export function deleteMediaIfUnused(mediaId: number): string | null {
+export async function deleteMediaIfUnused(mediaId: number): Promise<string | null> {
   const db = getDb();
-  const row = db.select().from(media).where(eq(media.id, mediaId)).get();
+  const rows = await db.select().from(media).where(eq(media.id, mediaId));
+  const row = rows[0];
   if (!row) return "That image no longer exists.";
 
   // Every count(*) query returns a row, so each term must be summed —
   // chaining them with ?? would short-circuit on the first 0 and allow
   // deleting media that a service image or category still references.
-  const usageCount =
-    (db.select({ n: sql<number>`count(*)` }).from(productImages).where(eq(productImages.mediaId, mediaId)).get()?.n ?? 0) +
-    (db.select({ n: sql<number>`count(*)` }).from(serviceImages).where(eq(serviceImages.mediaId, mediaId)).get()?.n ?? 0) +
-    (db.select({ n: sql<number>`count(*)` }).from(categories).where(eq(categories.imageMediaId, mediaId)).get()?.n ?? 0);
+  const productUses = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(productImages)
+    .where(eq(productImages.mediaId, mediaId));
+  const serviceUses = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(serviceImages)
+    .where(eq(serviceImages.mediaId, mediaId));
+  const categoryUses = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(categories)
+    .where(eq(categories.imageMediaId, mediaId));
 
-  const settings = getStoreSettings();
+  const usageCount =
+    (productUses[0]?.n ?? 0) + (serviceUses[0]?.n ?? 0) + (categoryUses[0]?.n ?? 0);
+
+  const settings = await getStoreSettings();
   const isBrandAsset = settings.logoMediaId === mediaId || settings.faviconMediaId === mediaId;
 
   if (usageCount > 0 || isBrandAsset) {
     return "This image is still in use. Remove it from the product, service or category first.";
   }
 
-  db.delete(media).where(eq(media.id, mediaId)).run();
+  await db.delete(media).where(eq(media.id, mediaId));
   void deleteObject(row.storageKey);
   return null;
 }
 
 /** Count of media rows used by nothing, for the library's cleanup hint. */
-export function countUnusedMedia(): number {
-  const used = listUsedMediaIds();
-  const all = getDb().select({ id: media.id }).from(media).all();
+export async function countUnusedMedia(): Promise<number> {
+  const used = await listUsedMediaIds();
+  const all = await getDb().select({ id: media.id }).from(media);
   return all.filter((row) => !used.has(row.id)).length;
 }

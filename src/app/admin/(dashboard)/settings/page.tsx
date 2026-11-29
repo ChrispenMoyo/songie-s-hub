@@ -13,7 +13,7 @@ export default async function AdminSettingsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const query = await searchParams;
-  const settings = getStoreSettings();
+  const settings = await getStoreSettings();
 
   const errors: Record<string, string> = {};
   for (const [key, value] of Object.entries(query)) {
@@ -21,10 +21,20 @@ export default async function AdminSettingsPage({
   }
 
   const logoKey = settings.logoMediaId
-    ? getDb().select({ key: media.storageKey }).from(media).where(eq(media.id, settings.logoMediaId)).get()?.key
+    ? (
+        await getDb()
+          .select({ key: media.storageKey })
+          .from(media)
+          .where(eq(media.id, settings.logoMediaId))
+      )[0]?.key
     : null;
   const faviconKey = settings.faviconMediaId
-    ? getDb().select({ key: media.storageKey }).from(media).where(eq(media.id, settings.faviconMediaId)).get()?.key
+    ? (
+        await getDb()
+          .select({ key: media.storageKey })
+          .from(media)
+          .where(eq(media.id, settings.faviconMediaId))
+      )[0]?.key
     : null;
 
   return (

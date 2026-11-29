@@ -1,19 +1,23 @@
 /**
  * Applies SQL migrations in ./drizzle (ordered by the drizzle journal) and
- * then ensures the FTS5 search schema exists. Tracks applied tags in a
- * `_migrations` table so it is safe to run repeatedly.
+ * then ensures the search schema (tsvector triggers) exists. Tracks applied
+ * tags in a `_migrations` table so it is safe to run repeatedly.
+ *
+ * Uses the direct (unpooled) database URL when available — migrations are
+ * a rare, heavyweight operation, not something serverless traffic needs.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { sql } from "drizzle-orm";
-import { closeDb, getDb } from "../src/lib/db";
+import { closeDb, getMigrationDb } from "../src/lib/db";
 import { ensureSearchSchema } from "../src/lib/server/search-schema";
+import { splitSqlStatements } from "../src/lib/server/sql-split";
 
-function main(): void {
-  const db = getDb();
-  db.run(sql`create table if not exists _migrations (
+async function main(): Promise<void> {
+  const db = getMigrationDb();
+  await db.execute(sql`create table if not exists _migrations (
     tag text primary key,
-    applied_at integer not null
+    applied_at timestamptz not null
   )`);
 
   const drizzleDir = path.resolve(process.cwd(), "drizzle");
@@ -23,39 +27,35 @@ function main(): void {
   };
   const entries = [...journal.entries].sort((a, b) => a.idx - b.idx);
 
-  const applied = new Set(
-    db.all<{ tag: string }>(sql`select tag from _migrations`).map((row) => row.tag),
-  );
+  const appliedRows = await db.execute<{ tag: string }>(sql`select tag from _migrations`);
+  const applied = new Set(appliedRows.map((row) => row.tag));
 
   let appliedCount = 0;
   for (const entry of entries) {
     if (applied.has(entry.tag)) continue;
-    const filePath = path.join(drizzleDir, `${entry.tag}.sql`);
-    const file = readFileSync(filePath, "utf8");
-    const statements = file
-      .split("--> statement-breakpoint")
-      .map((statement) => statement.trim())
-      .filter((statement) => statement.length > 0);
+    const file = readFileSync(path.join(drizzleDir, `${entry.tag}.sql`), "utf8");
+    const statements = splitSqlStatements(file);
+    if (statements.length === 0) continue;
 
-    db.transaction((tx) => {
+    await db.transaction(async (tx) => {
       for (const statement of statements) {
-        tx.run(sql.raw(statement));
+        await tx.execute(sql.raw(statement));
       }
-      tx.run(sql`insert into _migrations (tag, applied_at) values (${entry.tag}, ${Date.now()})`);
+      await tx.execute(sql`insert into _migrations (tag, applied_at) values (${entry.tag}, now())`);
     });
     appliedCount += 1;
     console.log(`applied ${entry.tag}`);
   }
 
-  ensureSearchSchema(db);
+  await ensureSearchSchema(db);
   console.log(`migrations up to date (${appliedCount} new).`);
 }
 
 try {
-  main();
+  await main();
 } catch (error) {
   console.error("migration failed:", error);
   process.exitCode = 1;
 } finally {
-  closeDb();
+  await closeDb();
 }

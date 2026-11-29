@@ -25,19 +25,22 @@ export async function quickAddToCart(formData: FormData): Promise<void> {
   if (!Number.isInteger(productId) || productId <= 0) return;
 
   const db = getDb();
-  const product = db
-    .select({ id: products.id, slug: products.slug })
-    .from(products)
-    .where(and(eq(products.id, productId), eq(products.isActive, true)))
-    .get();
+  const product = (
+    await db
+      .select({ id: products.id, slug: products.slug })
+      .from(products)
+      .where(and(eq(products.id, productId), eq(products.isActive, true)))
+  )[0];
   if (!product) return;
 
   // Does this product have any choice the customer must make?
-  const choiceCount = db
-    .select({ n: sql<number>`count(*)` })
-    .from(productOptions)
-    .where(eq(productOptions.productId, productId))
-    .get()?.n ?? 0;
+  const choiceCount =
+    (
+      await db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(productOptions)
+        .where(eq(productOptions.productId, productId))
+    )[0]?.n ?? 0;
   if (choiceCount > 0) {
     redirect(`/products/${product.slug}`);
   }
@@ -95,7 +98,7 @@ export async function updateCartLine(formData: FormData): Promise<void> {
  */
 export async function sendOrderOnWhatsApp(formData: FormData): Promise<void> {
   const items = await readCartCookie();
-  const cart = computeCartView(items);
+  const cart = await computeCartView(items);
   if (cart.lines.length === 0) {
     redirect("/cart");
   }
@@ -118,11 +121,11 @@ export async function sendOrderOnWhatsApp(formData: FormData): Promise<void> {
     notes,
   });
 
-  const settings = getStoreSettings();
+  const settings = await getStoreSettings();
   const grandTotal =
     cart.canShowGrandTotal && cart.totals.length === 1 ? cart.totals[0] : null;
 
-  saveOrderDraft({
+  await saveOrderDraft({
     items: cart.lines.map((line) => ({
       productId: line.productId,
       name: line.name,

@@ -26,24 +26,21 @@ export interface SaveOrderDraftInput {
   whatsappMessage: string;
 }
 
-export function saveOrderDraft(input: SaveOrderDraftInput): string {
+export async function saveOrderDraft(input: SaveOrderDraftInput): Promise<string> {
   const reference = generateReference("order");
-  getDb()
-    .insert(enquiries)
-    .values({
-      reference,
-      type: "order",
-      status: "draft",
-      itemsJson: input.items,
-      totalCents: input.totalCents,
-      currency: input.currency,
-      customerName: input.customerName?.slice(0, 120) ?? null,
-      deliveryArea: input.deliveryArea?.slice(0, 120) ?? null,
-      notes: input.notes?.slice(0, 2000) ?? null,
-      whatsappMessage: input.whatsappMessage.slice(0, 8000),
-      statusChangedAt: new Date(),
-    })
-    .run();
+  await getDb().insert(enquiries).values({
+    reference,
+    type: "order",
+    status: "draft",
+    itemsJson: input.items,
+    totalCents: input.totalCents,
+    currency: input.currency,
+    customerName: input.customerName?.slice(0, 120) ?? null,
+    deliveryArea: input.deliveryArea?.slice(0, 120) ?? null,
+    notes: input.notes?.slice(0, 2000) ?? null,
+    whatsappMessage: input.whatsappMessage.slice(0, 8000),
+    statusChangedAt: new Date(),
+  });
   return reference;
 }
 
@@ -54,23 +51,20 @@ export interface SaveDesignEnquiryInput {
   whatsappMessage: string;
 }
 
-export function saveDesignEnquiry(input: SaveDesignEnquiryInput): string {
+export async function saveDesignEnquiry(input: SaveDesignEnquiryInput): Promise<string> {
   const reference = generateReference("design");
-  getDb()
-    .insert(enquiries)
-    .values({
-      reference,
-      type: "design",
-      status: "draft",
-      serviceId: input.serviceId,
-      detailsJson: [
-        { label: "Service", value: input.serviceName },
-        ...input.details.filter((detail) => detail.value.trim() !== ""),
-      ],
-      whatsappMessage: input.whatsappMessage.slice(0, 8000),
-      statusChangedAt: new Date(),
-    })
-    .run();
+  await getDb().insert(enquiries).values({
+    reference,
+    type: "design",
+    status: "draft",
+    serviceId: input.serviceId,
+    detailsJson: [
+      { label: "Service", value: input.serviceName },
+      ...input.details.filter((detail) => detail.value.trim() !== ""),
+    ],
+    whatsappMessage: input.whatsappMessage.slice(0, 8000),
+    statusChangedAt: new Date(),
+  });
   return reference;
 }
 
@@ -80,7 +74,7 @@ export interface AdminEnquiryListQuery {
   page?: number;
 }
 
-export function listEnquiriesForAdmin(query: AdminEnquiryListQuery) {
+export async function listEnquiriesForAdmin(query: AdminEnquiryListQuery) {
   const perPage = 25;
   const page = Math.max(query.page ?? 1, 1);
   const conditions = [];
@@ -88,26 +82,25 @@ export function listEnquiriesForAdmin(query: AdminEnquiryListQuery) {
   if (query.type && query.type !== "all") conditions.push(eq(enquiries.type, query.type));
   const where = conditions.length > 0 ? and(...conditions) : undefined;
 
-  const total = getDb()
-    .select({ n: sql<number>`count(*)` })
+  const totalRows = await getDb()
+    .select({ n: sql<number>`count(*)::int` })
     .from(enquiries)
-    .where(where)
-    .get()?.n ?? 0;
+    .where(where);
+  const total = totalRows[0]?.n ?? 0;
 
-  const rows = getDb()
+  const rows = await getDb()
     .select()
     .from(enquiries)
     .where(where)
     .orderBy(desc(enquiries.createdAt))
     .limit(perPage)
-    .offset((page - 1) * perPage)
-    .all();
+    .offset((page - 1) * perPage);
 
   return { rows, total, page, perPage, pageCount: Math.max(1, Math.ceil(total / perPage)) };
 }
 
-export function updateEnquiryStatus(enquiryId: number, status: EnquiryStatus, adminNote?: string | null): void {
-  getDb()
+export async function updateEnquiryStatus(enquiryId: number, status: EnquiryStatus, adminNote?: string | null): Promise<void> {
+  await getDb()
     .update(enquiries)
     .set({
       status,
@@ -115,20 +108,18 @@ export function updateEnquiryStatus(enquiryId: number, status: EnquiryStatus, ad
       ...(typeof adminNote === "string" ? { adminNote: adminNote.slice(0, 1000) } : {}),
       updatedAt: new Date(),
     })
-    .where(eq(enquiries.id, enquiryId))
-    .run();
+    .where(eq(enquiries.id, enquiryId));
 }
 
-export function deleteEnquiry(enquiryId: number): void {
-  getDb().delete(enquiries).where(eq(enquiries.id, enquiryId)).run();
+export async function deleteEnquiry(enquiryId: number): Promise<void> {
+  await getDb().delete(enquiries).where(eq(enquiries.id, enquiryId));
 }
 
-export function enquiryCountsByStatus(): Record<EnquiryStatus | "all", number> {
-  const rows = getDb()
-    .select({ status: enquiries.status, n: sql<number>`count(*)` })
+export async function enquiryCountsByStatus(): Promise<Record<EnquiryStatus | "all", number>> {
+  const rows = await getDb()
+    .select({ status: enquiries.status, n: sql<number>`count(*)::int` })
     .from(enquiries)
-    .groupBy(enquiries.status)
-    .all();
+    .groupBy(enquiries.status);
   const counts: Record<string, number> = { all: 0, draft: 0, contacted: 0, confirmed: 0, closed: 0 };
   for (const row of rows) {
     counts[row.status] = row.n;

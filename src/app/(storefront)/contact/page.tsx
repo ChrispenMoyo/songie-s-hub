@@ -13,8 +13,8 @@ export const metadata: Metadata = {
   alternates: { canonical: "/contact" },
 };
 
-export default function ContactPage() {
-  const settings = getStoreSettings();
+export default async function ContactPage() {
+  const settings = await getStoreSettings();
   const wa = settings.whatsappNumber;
 
   return (

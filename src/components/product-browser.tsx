@@ -39,7 +39,7 @@ function toIntOrNull(value: string | undefined): number | null {
  * Filters are a plain GET form (works without JavaScript), and every
  * filter/sort/pagination parameter is applied in the database query.
  */
-export function ProductBrowser({
+export async function ProductBrowser({
   params,
   scope,
   basePath,
@@ -63,7 +63,7 @@ export function ProductBrowser({
   const sort = isSortOption(params.sort) ? params.sort : "featured";
   const page = Math.max(toIntOrNull(params.page) ?? 1, 1);
 
-  const result = query
+  const result = await (query
     ? searchProducts(query, { page, categorySlug: scope?.slug })
     : queryCatalogue({
         categorySlugs: scope ? [scope.slug] : toArray(params.cat),
@@ -74,12 +74,12 @@ export function ProductBrowser({
         attributeValueIds: attributeIds,
         sort,
         page,
-      });
+      }));
 
   // Attribute filter groups come from the real option data in scope.
   // Hidden on search results (the terms already narrow the set).
-  const filterGroupId = scope ? getCategoryBySlug(scope.slug)?.id : undefined;
-  const attributeGroups = query ? [] : attributeFilterGroups(filterGroupId);
+  const filterGroupId = scope ? (await getCategoryBySlug(scope.slug))?.id : undefined;
+  const attributeGroups = query ? [] : await attributeFilterGroups(filterGroupId);
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 md:py-12">
@@ -152,7 +152,7 @@ export function ProductBrowser({
 
 /* ── Filters ──────────────────────────────────────────────────── */
 
-function Filters({
+async function Filters({
   params,
   basePath,
   scope,
@@ -167,7 +167,7 @@ function Filters({
   attributeIds: number[];
   attributeGroups: AttributeFilterGroup[];
 }) {
-  const categories = scope ? [] : listActiveProductCategories();
+  const categories = scope ? [] : await listActiveProductCategories();
   const selectedCat = toArray(params.cat);
 
   return (

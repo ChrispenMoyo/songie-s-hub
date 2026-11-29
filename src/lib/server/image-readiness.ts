@@ -8,7 +8,7 @@
  * `MISSING` is never stored — it is the absence of rows.
  */
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
-import { getDb } from "../db";
+import { getDb, type DbExecutor } from "../db";
 import { media, productImages, products } from "../db/schema";
 import type { ProductImageReadiness, ProductImageStatus } from "../constants";
 import { PRODUCT_IMAGE_STATUSES } from "../constants";
@@ -47,14 +47,14 @@ export interface ProductImageSummary {
  * One query per page of products: fetches every image row for the given
  * product ids plus the media keys, and derives per-product readiness.
  */
-export function summarizeProductImages(productIds: number[]): Map<number, ProductImageSummary> {
+export async function summarizeProductImages(productIds: number[]): Promise<Map<number, ProductImageSummary>> {
   const summaries = new Map<number, ProductImageSummary>();
   for (const id of productIds) {
     summaries.set(id, { readiness: "missing", imageCount: 0, approvedCount: 0, primaryUrl: null, primaryStatus: null });
   }
   if (productIds.length === 0) return summaries;
 
-  const rows = getDb()
+  const rows = await getDb()
     .select({
       productId: productImages.productId,
       sortOrder: productImages.sortOrder,
@@ -64,8 +64,7 @@ export function summarizeProductImages(productIds: number[]): Map<number, Produc
     .from(productImages)
     .innerJoin(media, eq(productImages.mediaId, media.id))
     .where(inArray(productImages.productId, productIds))
-    .orderBy(asc(productImages.productId), asc(productImages.sortOrder), asc(productImages.id))
-    .all();
+    .orderBy(asc(productImages.productId), asc(productImages.sortOrder), asc(productImages.id));
 
   for (const row of rows) {
     const summary = summaries.get(row.productId);
@@ -89,29 +88,27 @@ function groupBy<T>(items: T[], key: (item: T) => number): Map<number, T[]> {
   const map = new Map<number, T[]>();
   for (const item of items) {
     const k = key(item);
-    const list = map.get(k);
-    if (list) list.push(item);
-    else map.set(k, [item]);
+    if (!map.has(k)) map.set(k, []);
+    map.get(k)!.push(item);
   }
   return map;
 }
 
 /** Readiness of a single product (or `missing` when the product doesn't exist). */
-export function productImageReadiness(productId: number): ProductImageReadiness {
-  const rows = getDb()
+export async function productImageReadiness(productId: number): Promise<ProductImageReadiness> {
+  const rows = await getDb()
     .select({ sortOrder: productImages.sortOrder, approvalStatus: productImages.approvalStatus })
     .from(productImages)
     .where(eq(productImages.productId, productId))
-    .orderBy(asc(productImages.sortOrder), asc(productImages.id))
-    .all();
+    .orderBy(asc(productImages.sortOrder), asc(productImages.id));
   return readinessFromImageRows(rows);
 }
 
 /** Readiness counts across all *published* products — real DB-derived numbers. */
-export function publishedReadinessCounts(): Record<ProductImageReadiness, number> {
+export async function publishedReadinessCounts(): Promise<Record<ProductImageReadiness, number>> {
   const db = getDb();
   const counts: Record<ProductImageReadiness, number> = { missing: 0, pending: 0, approved: 0, rejected: 0, replacement: 0 };
-  const rows = db
+  const rows = await db
     .select({
       productId: products.id,
       sortOrder: productImages.sortOrder,
@@ -120,8 +117,7 @@ export function publishedReadinessCounts(): Record<ProductImageReadiness, number
     .from(products)
     .leftJoin(productImages, eq(productImages.productId, products.id))
     .where(eq(products.isActive, true))
-    .orderBy(asc(products.id), asc(productImages.sortOrder), asc(productImages.id))
-    .all();
+    .orderBy(asc(products.id), asc(productImages.sortOrder), asc(productImages.id));
 
   const grouped = groupBy(
     rows.filter((row): row is { productId: number; sortOrder: number; approvalStatus: ProductImageStatus } =>
@@ -140,18 +136,21 @@ export function publishedReadinessCounts(): Record<ProductImageReadiness, number
 }
 
 /** DB check used by the publishing safeguard: does an approved primary image exist? */
-export function hasApprovedPrimaryImage(productId: number): boolean {
-  const approved = getDb()
-    .select({ n: sql<number>`count(*)` })
+export async function hasApprovedPrimaryImage(first: number | DbExecutor, maybeProductId?: number): Promise<boolean> {
+  // Two call shapes: hasApprovedPrimaryImage(productId) or
+  // hasApprovedPrimaryImage(tx, productId) from inside a transaction.
+  const db = typeof first === "number" ? getDb() : first;
+  const id = typeof first === "number" ? first : maybeProductId!;
+
+  const approvedRows = await db
+    .select({ n: sql<number>`count(*)::int` })
     .from(productImages)
-    .where(and(eq(productImages.productId, productId), eq(productImages.approvalStatus, "approved")))
-    .get()?.n ?? 0;
-  if (approved === 0) return false;
-  const primary = getDb()
+    .where(and(eq(productImages.productId, id), eq(productImages.approvalStatus, "approved")));
+  if ((approvedRows[0]?.n ?? 0) === 0) return false;
+  const primaryRows = await db
     .select({ approvalStatus: productImages.approvalStatus })
     .from(productImages)
-    .where(eq(productImages.productId, productId))
-    .orderBy(asc(productImages.sortOrder), asc(productImages.id))
-    .get();
-  return primary?.approvalStatus === "approved";
+    .where(eq(productImages.productId, id))
+    .orderBy(asc(productImages.sortOrder), asc(productImages.id));
+  return primaryRows[0]?.approvalStatus === "approved";
 }

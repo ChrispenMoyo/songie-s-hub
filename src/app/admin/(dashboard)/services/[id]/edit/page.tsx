@@ -16,7 +16,7 @@ export default async function EditServicePage({
   const serviceId = Number(id);
   if (!Number.isInteger(serviceId) || serviceId <= 0) notFound();
 
-  const service = getServiceById(serviceId);
+  const service = await getServiceById(serviceId);
   if (!service) notFound();
 
   const errors: Record<string, string> = {};
@@ -46,7 +46,7 @@ export default async function EditServicePage({
             sortOrder: service.sortOrder,
             metaTitle: service.metaTitle,
             metaDescription: service.metaDescription,
-            images: listServiceImagesForAdmin(service.id).map((image) => ({
+            images: (await listServiceImagesForAdmin(service.id)).map((image) => ({
               mediaId: image.mediaId,
               storageKey: image.storageKey,
               altText: image.altText,

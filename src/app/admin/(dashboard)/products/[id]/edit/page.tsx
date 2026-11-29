@@ -24,23 +24,22 @@ export default async function EditProductPage({
   const productId = Number(id);
   if (!Number.isInteger(productId) || productId <= 0) notFound();
 
-  const product = getProductById(productId);
+  const product = await getProductById(productId);
   if (!product) notFound();
 
-  const categories = listAllCategoriesForAdmin().map((category) => ({ id: category.id, name: category.name }));
-  const subcategories = listAllSubcategoriesForAdmin();
-  const images = listProductImagesForAdmin(productId);
+  const categories = (await listAllCategoriesForAdmin()).map((category) => ({ id: category.id, name: category.name }));
+  const subcategories = await listAllSubcategoriesForAdmin();
+  const images = await listProductImagesForAdmin(productId);
 
   // Rebuild the option syntax from the stored rows.
-  const optionRows = getDb()
+  const optionRows = await getDb()
     .select()
     .from(productOptions)
     .where(eq(productOptions.productId, productId))
-    .orderBy(asc(productOptions.sortOrder), asc(productOptions.id))
-    .all();
+    .orderBy(asc(productOptions.sortOrder), asc(productOptions.id));
   const valueRows =
     optionRows.length > 0
-      ? getDb()
+      ? await getDb()
           .select()
           .from(productOptionValues)
           .where(
@@ -50,7 +49,6 @@ export default async function EditProductPage({
             ),
           )
           .orderBy(asc(productOptionValues.sortOrder), asc(productOptionValues.id))
-          .all()
       : [];
   const optionsSyntax = optionRows
     .map((option) => ({

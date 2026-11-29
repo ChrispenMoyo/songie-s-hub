@@ -10,8 +10,8 @@ export const metadata: Metadata = {
   alternates: { canonical: "/terms" },
 };
 
-export default function TermsPage() {
-  const settings = getStoreSettings();
+export default async function TermsPage() {
+  const settings = await getStoreSettings();
   return (
     <Section labelledBy="terms-heading">
       <div className="mx-auto max-w-2xl">

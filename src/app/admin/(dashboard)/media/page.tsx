@@ -13,10 +13,10 @@ export default async function AdminMediaPage({
   const params = await searchParams;
   const page = Math.max(Number(params.page ?? "1") || 1, 1);
   const perPage = 24;
-  const total = countMedia();
+  const total = await countMedia();
   const pageCount = Math.max(1, Math.ceil(total / perPage));
-  const items = listMedia(perPage, (page - 1) * perPage);
-  const unused = countUnusedMedia();
+  const items = await listMedia(perPage, (page - 1) * perPage);
+  const unused = await countUnusedMedia();
 
   return (
     <div>

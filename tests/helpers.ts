@@ -15,7 +15,7 @@ export function parseCartCookieUnsafe(raw: string): unknown[] {
 }
 
 /** Inserts the four launch categories (mirrors scripts/seed.ts). */
-export function seedLaunchCategories(): void {
+export async function seedLaunchCategories(): Promise<void> {
   const db = getDb();
   const launch = [
     { name: "Amity Products", slug: "amity", kind: "products" as const, sortOrder: 1 },
@@ -24,10 +24,10 @@ export function seedLaunchCategories(): void {
     { name: "Designing Services", slug: "design-services", kind: "services" as const, sortOrder: 4 },
   ];
   for (const category of launch) {
-    db.insert(categories)
+    await db
+      .insert(categories)
       .values({ ...category, isSystem: true })
-      .onConflictDoNothing()
-      .run();
+      .onConflictDoNothing();
   }
 }
 
@@ -35,13 +35,13 @@ export function seedLaunchCategories(): void {
  * Attaches a gallery image to a product with a chosen approval status
  * (bypasses uploadImage; the media row points at a synthetic key).
  */
-export function attachProductImage(
+export async function attachProductImage(
   productId: number,
   status: ProductImageStatus = "approved",
   sortOrder = 0,
-): number {
+): Promise<number> {
   const db = getDb();
-  const row = db
+  const rows = await db
     .insert(media)
     .values({
       storageKey: `uploads/2026/11/test-${productId}-${sortOrder}-${Math.random().toString(36).slice(2, 8)}.webp`,
@@ -51,19 +51,18 @@ export function attachProductImage(
       height: 100,
       altText: "Test image",
     })
-    .returning({ id: media.id })
-    .get();
-  db.insert(productImages)
-    .values({ productId, mediaId: row!.id, sortOrder, approvalStatus: status })
-    .run();
-  return row!.id;
+    .returning({ id: media.id });
+  await db
+    .insert(productImages)
+    .values({ productId, mediaId: rows[0]!.id, sortOrder, approvalStatus: status });
+  return rows[0]!.id;
 }
 
 /**
  * Publishes a product through the guarded path: attaches an approved
  * primary image when none exists, then toggles isActive.
  */
-export function publishProductForTest(productId: number): boolean {
-  attachProductImage(productId, "approved", 0);
+export async function publishProductForTest(productId: number): Promise<boolean> {
+  await attachProductImage(productId, "approved", 0);
   return toggleProductFlag(productId, "isActive");
 }

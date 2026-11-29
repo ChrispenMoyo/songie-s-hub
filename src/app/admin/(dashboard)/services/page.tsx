@@ -15,7 +15,7 @@ export default async function AdminServicesPage({
   searchParams: Promise<{ deleted?: string }>;
 }) {
   const params = await searchParams;
-  const all = getDb()
+  const all = await getDb()
     .select({
       id: designServices.id,
       name: designServices.name,
@@ -27,8 +27,7 @@ export default async function AdminServicesPage({
       sortOrder: designServices.sortOrder,
     })
     .from(designServices)
-    .orderBy(asc(designServices.sortOrder), asc(designServices.id))
-    .all();
+    .orderBy(asc(designServices.sortOrder), asc(designServices.id));
   void listActiveServices;
   void sql;
   void eq;

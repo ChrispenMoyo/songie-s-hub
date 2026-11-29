@@ -17,16 +17,8 @@ const CONTENT_SECURITY_POLICY = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
-  // Native/sql-isolated modules must stay outside the bundler: better-sqlite3
-  // loads a platform .node binary, sharp its own libvips.
-  serverExternalPackages: ["better-sqlite3", "sharp"],
-  // Serverless hosts (Vercel) get the database and the optimised WebP media
-  // bundled as read-only build assets; src/instrumentation.ts copies them to
-  // a writable location at boot there. Self-hosted deployments read their own
-  // persistent disk and simply ignore these extra traced files.
-  outputFileTracingIncludes: {
-    "/**": ["./data/songies-hub.db", "./data/media/uploads/**/*.webp"],
-  },
+  // Native modules must stay outside the bundler: sharp loads its own libvips.
+  serverExternalPackages: ["sharp"],
   // Admin image uploads travel through server actions; the app rejects
   // anything above MAX_UPLOAD_BYTES well before this transport ceiling.
   experimental: {

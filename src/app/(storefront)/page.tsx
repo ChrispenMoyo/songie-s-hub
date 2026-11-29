@@ -29,7 +29,7 @@ import { STORE_NAME } from "@/lib/constants";
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const settings = getStoreSettings();
+  const settings = await getStoreSettings();
   return {
     title: settings.seo.defaultTitle,
     description: settings.seo.defaultDescription,
@@ -37,11 +37,11 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default function HomePage() {
-  const settings = getStoreSettings();
-  const homepage = getHomepageSettings();
-  const categories = listActiveStorefrontCategories();
-  const services = listActiveServices();
+export default async function HomePage() {
+  const settings = await getStoreSettings();
+  const homepage = await getHomepageSettings();
+  const categories = await listActiveStorefrontCategories();
+  const services = await listActiveServices();
 
   return (
     <>
@@ -101,9 +101,11 @@ export default function HomePage() {
 
 /* ── Hero ─────────────────────────────────────────────────────── */
 
-function Hero({ categories }: { categories: ReturnType<typeof listActiveStorefrontCategories> }) {
-  const featured = categories
-    .flatMap((category) => featuredProductsByCategory(category.slug, 1))
+async function Hero({ categories }: { categories: Awaited<ReturnType<typeof listActiveStorefrontCategories>> }) {
+  const featured = (
+    await Promise.all(categories.map((category) => featuredProductsByCategory(category.slug, 1)))
+  )
+    .flat()
     .slice(0, 3);
   const [center, left, right] = featured;
 
@@ -181,8 +183,8 @@ const CATEGORY_ICONS = {
   "design-services": PenIcon,
 } as const;
 
-function ProductShowcaseSection() {
-  const images = listShowcaseImages();
+async function ProductShowcaseSection() {
+  const images = await listShowcaseImages();
   if (images.length === 0) return null;
 
   return (
@@ -204,7 +206,7 @@ function ProductShowcaseSection() {
 function CategoryTiles({
   categories,
 }: {
-  categories: ReturnType<typeof listActiveStorefrontCategories>;
+  categories: Awaited<ReturnType<typeof listActiveStorefrontCategories>>;
 }) {
   return (
     <Section tone="muted" labelledBy="shop-by-category">
@@ -244,20 +246,20 @@ function CategoryTiles({
 
 /* ── Featured category sections ───────────────────────────────── */
 
-function FeaturedCategory({
+async function FeaturedCategory({
   slug,
   categories,
   limit,
   tone,
 }: {
   slug: string;
-  categories: ReturnType<typeof listActiveStorefrontCategories>;
+  categories: Awaited<ReturnType<typeof listActiveStorefrontCategories>>;
   limit: number;
   tone: "white" | "muted";
 }) {
   const category = categories.find((entry) => entry.slug === slug);
   if (!category) return null;
-  const products = featuredProductsByCategory(slug, limit);
+  const products = await featuredProductsByCategory(slug, limit);
 
   return (
     <Section tone={tone} labelledBy={`featured-${slug}`}>
@@ -294,7 +296,7 @@ function FeaturedCategory({
 function DesignServicesFeature({
   services,
 }: {
-  services: ReturnType<typeof listActiveServices>;
+  services: Awaited<ReturnType<typeof listActiveServices>>;
 }) {
   return (
     <Section tone="soft" labelledBy="design-services-feature">
