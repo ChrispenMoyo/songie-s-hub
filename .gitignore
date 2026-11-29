@@ -42,4 +42,8 @@ songies_hub_product_and_service_intake_form.pdf
 *.tsbuildinfo
 
 .vercel
-.env*
+# vercel cli local state (project/org ids; never secrets)
+.vercel/
+
+# vercel cli pulled local env (contains only an OIDC token)
+.env.local
