@@ -1,0 +1,42 @@
+# dependencies
+/node_modules
+
+# next.js
+/.next/
+/out/
+next-env.d.ts
+
+# production
+/build
+
+# local data: SQLite database + locally stored media (never commit)
+/data/
+
+# misc
+.DS_Store
+*.pem
+*.tsbuildinfo
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env files (keep the `.example` template)
+.env
+.env.*
+!.env.example
+
+# local credentials & logs (QA-only admin password, dev server log)
+.qa-admin-password.txt
+.server.log
+
+# internal development work documents (never published)
+batch-2.md
+songies_hub_coding_agent_build_prompt.md
+songies_hub_next_batch_product_image_readiness.md
+songies_hub_product_and_service_intake_form.pdf
+
+# typescript
+*.tsbuildinfo

@@ -1,0 +1,177 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* Songie's Hub brand palette */
+  --color-primary: #142b4a;
+  --color-primary-strong: #0d1f38;
+  --color-primary-soft: #dcebfa;
+  --color-primary-soft-hover: #c6def6;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f4f6f8;
+  --color-muted: #98a2ae; /* borders/icons only — fails contrast for text */
+  --color-text: #343b45;
+  --color-text-muted: #5c6675; /* accessible secondary text */
+  --color-border: #e3e8ee;
+
+  --color-danger: #b3392f;
+  --color-danger-soft: #fbeceb;
+  --color-success: #22683f;
+  --color-success-soft: #e8f5ee;
+  --color-warning: #7d5200;
+  --color-warning-soft: #fdf3df;
+
+  --radius-card: 0.875rem;
+  --shadow-card: 0 1px 2px rgb(20 43 74 / 0.05), 0 4px 16px rgb(20 43 74 / 0.07);
+  --shadow-lift: 0 10px 28px rgb(20 43 74 / 0.14);
+
+  --animate-float-slow: float 7s ease-in-out infinite;
+  --animate-float-slower: float 9s ease-in-out 0.8s infinite;
+}
+
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-9px);
+  }
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  ::selection {
+    background: var(--color-primary-soft);
+    color: var(--color-primary-strong);
+  }
+}
+
+/* ── Scroll reveal ─────────────────────────────────────────── */
+.reveal {
+  opacity: 0;
+  transform: translateY(14px);
+  transition:
+    opacity 0.55s ease,
+    transform 0.55s ease;
+}
+
+.reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+/* ── Horizontal rails ──────────────────────────────────────── */
+.rail {
+  scrollbar-width: none;
+}
+.rail::-webkit-scrollbar {
+  display: none;
+}
+
+/* ── Homepage product marquee ───────────────────────────────── */
+/* The track holds two identical copies; translating -50% of its own
+   width lands exactly on the copy seam, so the loop is seamless. */
+@keyframes marquee-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.marquee-track {
+  animation: marquee-scroll 44s linear infinite;
+  will-change: transform;
+}
+
+/* Explicit pause via the component's control button. Higher specificity
+   than the shorthand above, which would otherwise reset play-state. */
+.marquee-track.is-paused {
+  animation-play-state: paused;
+}
+
+/* Pause while the visitor engages: hover (desktop), keyboard focus
+   inside a tile, or an active touch press. */
+.marquee-viewport:hover .marquee-track,
+.marquee-viewport:focus-within .marquee-track,
+.marquee-viewport:active .marquee-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Static, manually scrollable strip; the duplicate copy is hidden. */
+  .marquee-track {
+    animation: none;
+    will-change: auto;
+  }
+  .marquee-copy[aria-hidden="true"] {
+    display: none;
+  }
+  .marquee-viewport {
+    overflow-x: auto;
+  }
+}
+
+/* ── Skeleton shimmer for loading states ───────────────────── */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--color-surface-muted);
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.65), transparent);
+  animation: shimmer 1.4s infinite;
+}
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* ── Reduced motion: strip decorative movement ─────────────── */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  .skeleton::after {
+    animation: none;
+  }
+  .float-motion {
+    animation: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

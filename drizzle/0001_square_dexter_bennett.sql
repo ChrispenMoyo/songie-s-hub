@@ -1,0 +1,2 @@
+ALTER TABLE `product_images` ADD `approval_status` text DEFAULT 'pending_review' NOT NULL;--> statement-breakpoint
+CREATE INDEX `product_images_status_idx` ON `product_images` (`product_id`,`approval_status`);

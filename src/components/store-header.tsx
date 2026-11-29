@@ -1,0 +1,85 @@
+import Link from "next/link";
+import { CartIcon, SearchIcon } from "./icons";
+import { MobileMenu } from "./mobile-menu";
+import type { StoreSettings } from "@/lib/settings/schemas";
+
+const NAV_LINKS = [
+  { href: "/", label: "Home" },
+  { href: "/shop", label: "Shop" },
+  { href: "/categories/amity", label: "Amity" },
+  { href: "/categories/sparkle", label: "Sparkle" },
+  { href: "/categories/shein-kitchenware", label: "SHEIN Kitchenware" },
+  { href: "/design-services", label: "Design Services" },
+];
+
+export function StoreHeader({
+  settings,
+  cartCount,
+}: {
+  settings: StoreSettings;
+  cartCount: number;
+}) {
+  const storeName = settings.storeName;
+
+  return (
+    <header className="relative z-50">
+      {settings.announcement.enabled && settings.announcement.text !== "" && (
+        <p className="bg-primary px-4 py-2 text-center text-sm font-medium text-white">
+          {settings.announcement.text}
+        </p>
+      )}
+
+      <div className="sticky top-0 z-50 border-b border-border bg-surface/95 backdrop-blur">
+        <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-2 px-4 sm:px-6">
+          {/* Wordmark — swap for the logo image in settings when supplied */}
+          <Link href="/" className="mr-2 flex items-baseline rounded-md py-1" aria-label={`${storeName} home`}>
+            <span className="text-lg font-extrabold tracking-tight text-primary-strong">
+              {storeName.split("'")[0]}
+            </span>
+            <span className="text-lg font-light tracking-tight text-primary">
+              &apos;s Hub
+            </span>
+          </Link>
+
+          <nav aria-label="Main" className="ml-2 hidden flex-1 items-center gap-0.5 md:flex">
+            {NAV_LINKS.map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                className="rounded-lg px-3 py-2 text-[0.92rem] font-semibold text-text hover:bg-primary-soft/60 hover:text-primary-strong"
+              >
+                {link.label}
+              </Link>
+            ))}
+          </nav>
+
+          <div className="ml-auto flex items-center gap-1">
+            <Link
+              href="/search"
+              aria-label="Search products"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-primary-strong hover:bg-primary-soft/60"
+            >
+              <SearchIcon size={21} />
+            </Link>
+            <Link
+              href="/cart"
+              aria-label={`Order list, ${cartCount} ${cartCount === 1 ? "item" : "items"}`}
+              className="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-primary-strong hover:bg-primary-soft/60"
+            >
+              <CartIcon size={21} />
+              {cartCount > 0 && (
+                <span
+                  aria-hidden
+                  className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[0.68rem] font-bold text-white"
+                >
+                  {cartCount > 9 ? "9+" : cartCount}
+                </span>
+              )}
+            </Link>
+            <MobileMenu links={NAV_LINKS} />
+          </div>
+        </div>
+      </div>
+    </header>
+  );
+}
