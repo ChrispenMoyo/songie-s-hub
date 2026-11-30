@@ -12,7 +12,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { sql } from "drizzle-orm";
-import { getDb } from "../src/lib/db";
+import { closeDb, getDb } from "../src/lib/db";
 import { getEnv } from "../src/lib/env";
 import { deleteObject, objectExists, putObject } from "../src/lib/server/storage";
 
@@ -75,11 +75,9 @@ async function main(): Promise<void> {
   void deleteObject;
 }
 
-try {
-  await main();
-} catch (error) {
-  console.error("media upload failed:", error);
-  process.exitCode = 1;
-} finally {
-  await (await import("../src/lib/db")).closeDb();
-}
+main()
+  .catch((error) => {
+    console.error("media upload failed:", error);
+    process.exitCode = 1;
+  })
+  .finally(() => closeDb());

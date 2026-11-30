@@ -365,11 +365,9 @@ async function main(): Promise<void> {
   }
 }
 
-try {
-  await main();
-} catch (error) {
-  console.error("import failed (transaction rolled back):", error);
-  process.exitCode = 1;
-} finally {
-  await closeDb();
-}
+main()
+  .catch((error) => {
+    console.error("import failed (transaction rolled back):", error);
+    process.exitCode = 1;
+  })
+  .finally(() => closeDb());

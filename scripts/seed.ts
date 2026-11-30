@@ -75,11 +75,9 @@ async function main(): Promise<void> {
   console.log("seed complete.");
 }
 
-try {
-  await main();
-} catch (error) {
-  console.error("seed failed:", error);
-  process.exitCode = 1;
-} finally {
-  await closeDb();
-}
+main()
+  .catch((error) => {
+    console.error("seed failed:", error);
+    process.exitCode = 1;
+  })
+  .finally(() => closeDb());

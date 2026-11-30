@@ -61,11 +61,15 @@ export async function resetTestDb(): Promise<void> {
     tag text primary key,
     applied_at timestamptz not null
   )`);
+  const appliedRows = await db.execute<{ tag: string }>(sql`select tag from _migrations`);
+  const applied = new Set(appliedRows.map((row) => row.tag));
   for (const entry of [...journal.entries].sort((a, b) => a.idx - b.idx)) {
+    if (applied.has(entry.tag)) continue;
     const file = readFileSync(path.join(drizzleDir, `${entry.tag}.sql`), "utf8");
     for (const statement of splitSqlStatements(file)) {
       await db.execute(sql.raw(statement));
     }
+    await db.execute(sql`insert into _migrations (tag, applied_at) values (${entry.tag}, now())`);
   }
   await ensureSearchSchema(db);
 

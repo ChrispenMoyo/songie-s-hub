@@ -79,7 +79,9 @@ export async function objectExists(key: string): Promise<boolean> {
   if (!isValidMediaKey(key)) return false;
   const env = getEnv();
   if (env.mediaStorage === "s3" && env.s3) {
-    const url = await s3SignedUrl(env.s3, key, "GET", 60);
+    // The signature must cover the exact method: a HEAD request signed as
+    // GET fails the signature check on R2/S3.
+    const url = await s3SignedUrl(env.s3, key, "HEAD", 60);
     try {
       const response = await fetch(url, { method: "HEAD" });
       return response.ok;
@@ -143,7 +145,7 @@ export function s3ObjectUrl(cfg: S3Config, key: string): string {
   return `${new URL(cfg.endpoint).protocol}//${cfg.bucket}.${host}/${encoded}`;
 }
 
-export async function s3SignedUrl(cfg: S3Config, key: string, method: "GET" | "PUT" | "DELETE", expiresSec: number): Promise<string> {
+export async function s3SignedUrl(cfg: S3Config, key: string, method: "GET" | "HEAD" | "PUT" | "DELETE", expiresSec: number): Promise<string> {
   const url = new URL(s3ObjectUrl(cfg, key));
   const now = new Date();
   const amzDate = `${now.toISOString().replace(/[:-]|\.\d{3}/g, "")}`; // yyyyMMddTHHmmssZ

@@ -51,11 +51,9 @@ async function main(): Promise<void> {
   console.log(`migrations up to date (${appliedCount} new).`);
 }
 
-try {
-  await main();
-} catch (error) {
-  console.error("migration failed:", error);
-  process.exitCode = 1;
-} finally {
-  await closeDb();
-}
+main()
+  .catch((error) => {
+    console.error("migration failed:", error);
+    process.exitCode = 1;
+  })
+  .finally(() => closeDb());
