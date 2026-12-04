@@ -13,7 +13,10 @@ export function StoreHeader({
   const storeName = settings.storeName;
 
   return (
-    <header className="relative z-50">
+    // display:contents removes the header's own box, so the sticky navbar's
+    // stick range spans the whole page wrapper instead of ending at the
+    // (short) header — the bar stays pinned while the content scrolls.
+    <header className="contents">
       {settings.announcement.enabled && settings.announcement.text !== "" && (
         <p className="bg-primary px-4 py-2 text-center text-sm font-medium text-white">
           {settings.announcement.text}
@@ -33,16 +36,11 @@ export function StoreHeader({
           </Link>
 
           {/* Desktop navigation shares its destinations with the mobile
-              bottom bar (components/navigation.ts). On smaller screens the
-              fixed bottom bar is the primary navigation instead. Icons add
-              width, so the md range uses slightly tighter paddings/type. */}
+              bottom bar (components/navigation.ts). Home lives in the
+              wordmark link, so no separate Home item is needed. On smaller
+              screens the fixed bottom bar is the primary navigation instead.
+              Icons add width, so the md range uses tighter paddings/type. */}
           <nav aria-label="Main" className="ml-2 hidden flex-1 items-center gap-0.5 md:flex">
-            <Link
-              href="/"
-              className="rounded-lg px-1.5 py-2 text-[0.85rem] font-semibold text-text hover:bg-primary-soft/60 hover:text-primary-strong lg:px-3 lg:text-[0.92rem]"
-            >
-              Home
-            </Link>
             {PRIMARY_NAVIGATION.map(({ key, href, label, icon: Icon }) => (
               <Link
                 key={key}
