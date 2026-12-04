@@ -25,6 +25,8 @@ export const viewport: Viewport = {
   themeColor: "#142b4a",
   width: "device-width",
   initialScale: 1,
+  // Let env(safe-area-inset-*) resolve on notched/gesture-navigation devices.
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

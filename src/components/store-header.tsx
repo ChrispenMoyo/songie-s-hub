@@ -1,16 +1,7 @@
 import Link from "next/link";
 import { CartIcon, SearchIcon } from "./icons";
-import { MobileMenu } from "./mobile-menu";
+import { PRIMARY_NAVIGATION } from "./navigation";
 import type { StoreSettings } from "@/lib/settings/schemas";
-
-const NAV_LINKS = [
-  { href: "/", label: "Home" },
-  { href: "/shop", label: "Shop" },
-  { href: "/categories/amity", label: "Amity" },
-  { href: "/categories/sparkle", label: "Sparkle" },
-  { href: "/categories/shein-kitchenware", label: "SHEIN Kitchenware" },
-  { href: "/design-services", label: "Design Services" },
-];
 
 export function StoreHeader({
   settings,
@@ -41,14 +32,25 @@ export function StoreHeader({
             </span>
           </Link>
 
+          {/* Desktop navigation shares its destinations with the mobile
+              bottom bar (components/navigation.ts). On smaller screens the
+              fixed bottom bar is the primary navigation instead. Icons add
+              width, so the md range uses slightly tighter paddings/type. */}
           <nav aria-label="Main" className="ml-2 hidden flex-1 items-center gap-0.5 md:flex">
-            {NAV_LINKS.map((link) => (
+            <Link
+              href="/"
+              className="rounded-lg px-1.5 py-2 text-[0.85rem] font-semibold text-text hover:bg-primary-soft/60 hover:text-primary-strong lg:px-3 lg:text-[0.92rem]"
+            >
+              Home
+            </Link>
+            {PRIMARY_NAVIGATION.map(({ key, href, label, icon: Icon }) => (
               <Link
-                key={link.href}
-                href={link.href}
-                className="rounded-lg px-3 py-2 text-[0.92rem] font-semibold text-text hover:bg-primary-soft/60 hover:text-primary-strong"
+                key={key}
+                href={href}
+                className="flex items-center gap-1 rounded-lg px-1.5 py-2 text-[0.85rem] font-semibold text-text hover:bg-primary-soft/60 hover:text-primary-strong lg:gap-1.5 lg:px-3 lg:text-[0.92rem]"
               >
-                {link.label}
+                <Icon size={15} aria-hidden className="shrink-0 text-primary/75" />
+                {label}
               </Link>
             ))}
           </nav>
@@ -76,7 +78,6 @@ export function StoreHeader({
                 </span>
               )}
             </Link>
-            <MobileMenu links={NAV_LINKS} />
           </div>
         </div>
       </div>
