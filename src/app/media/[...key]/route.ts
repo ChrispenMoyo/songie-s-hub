@@ -20,11 +20,16 @@ export async function GET(_request: Request, ctx: { params: Promise<{ key: strin
 
   const env = await import("@/lib/env").then((mod) => mod.getEnv());
   if (env.mediaStorage === "s3") {
-    const { s3SignedUrl } = await import("@/lib/server/storage");
     const cfg = env.s3;
     if (!cfg) return new NextResponse("Storage not configured", { status: 500 });
-    const signed = await s3SignedUrl(cfg, key, "GET", 300);
-    return NextResponse.redirect(signed, 302);
+    // Vercel's image CDN follows the presigned redirect; the local Next
+    // image optimizer refuses redirects on internal URLs and would 500,
+    // so everywhere else the bytes are streamed through getObject below.
+    if (process.env.VERCEL) {
+      const { s3SignedUrl } = await import("@/lib/server/storage");
+      const signed = await s3SignedUrl(cfg, key, "GET", 300);
+      return NextResponse.redirect(signed, 302);
+    }
   }
 
   const data = await getObject(key);
