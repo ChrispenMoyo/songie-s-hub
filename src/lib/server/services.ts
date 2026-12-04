@@ -1,9 +1,10 @@
-import { asc, eq, ne, and } from "drizzle-orm";
+import { asc, eq, ne, and, sql } from "drizzle-orm";
 import { getDb } from "../db";
 import { designServices, media, serviceImages, slugRedirects } from "../db/schema";
 import { AppError } from "../errors";
 import { findAvailableSlug, slugify } from "../slug";
 import { FormReader, type FieldErrors } from "../validation/form";
+import { deleteMediaIfUnused } from "./media";
 
 export interface ServiceCardView {
   id: number;
@@ -212,16 +213,33 @@ export async function updateService(
         });
     }
     for (const upload of uploads) {
+      // Append after the current last image so new uploads never reset the
+      // gallery order (mirrors the product gallery behaviour).
+      const maxRows = await tx
+        .select({ max: sql<number>`coalesce(max(${serviceImages.sortOrder}), -1)::int` })
+        .from(serviceImages)
+        .where(eq(serviceImages.serviceId, serviceId));
+      const maxOrder = maxRows[0]?.max ?? -1;
       await tx
         .insert(serviceImages)
-        .values({ serviceId, mediaId: upload.mediaId, sortOrder: 0 })
+        .values({ serviceId, mediaId: upload.mediaId, sortOrder: maxOrder + 1 })
         .onConflictDoNothing();
     }
   });
 }
 
 export async function deleteService(serviceId: number): Promise<void> {
-  await getDb().delete(designServices).where(eq(designServices.id, serviceId));
+  const db = getDb();
+  const linked = await db
+    .select({ mediaId: serviceImages.mediaId })
+    .from(serviceImages)
+    .where(eq(serviceImages.serviceId, serviceId));
+  await db.delete(designServices).where(eq(designServices.id, serviceId));
+  // Same cleanup contract as deleteProduct: media still referenced anywhere
+  // else (or used as a brand asset) is kept.
+  for (const row of linked) {
+    await deleteMediaIfUnused(row.mediaId);
+  }
 }
 
 export async function removeServiceImage(serviceId: number, mediaId: number): Promise<void> {

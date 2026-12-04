@@ -101,12 +101,22 @@ export default async function AdminMediaPage({
                   Save
                 </button>
               </form>
-              <form action={deleteMediaAction} className="mt-1.5">
-                <input type="hidden" name="id" value={item.id} />
-                <button type="submit" className="min-h-8 w-full rounded-lg border border-danger/30 text-xs font-semibold text-danger hover:bg-danger-soft">
-                  Delete from library
-                </button>
-              </form>
+              {/* Two-step, JS-free confirmation so a stray click cannot
+                  delete a stored image. */}
+              <details className="mt-1.5">
+                <summary className="min-h-8 cursor-pointer list-none rounded-lg border border-danger/30 px-2 py-1.5 text-center text-xs font-semibold text-danger hover:bg-danger-soft">
+                  Delete from library…
+                </summary>
+                <form action={deleteMediaAction} className="mt-1.5 rounded-lg border border-danger/30 bg-danger-soft/50 p-2">
+                  <input type="hidden" name="id" value={item.id} />
+                  <p className="mb-1.5 text-[0.7rem] leading-snug text-danger">
+                    Delete this stored image permanently? Only possible when nothing uses it.
+                  </p>
+                  <button type="submit" className="min-h-8 w-full rounded-lg bg-danger px-2 text-xs font-semibold text-white hover:bg-danger/90">
+                    Yes, delete permanently
+                  </button>
+                </form>
+              </details>
             </li>
           ))}
         </ul>

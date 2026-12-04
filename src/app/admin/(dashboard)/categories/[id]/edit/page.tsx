@@ -4,6 +4,7 @@ import { getCategoryById } from "@/lib/server/catalogue-queries";
 import { listSubcategoriesForAdmin } from "@/lib/server/catalogue-admin";
 import { getDb } from "@/lib/db";
 import { media } from "@/lib/db/schema";
+import { prevBool, prevInt, prevOptionalString, prevString, prevStringValues } from "@/lib/server/form-restore";
 import { CategoryForm } from "../../category-form";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +31,9 @@ export default async function EditCategoryPage({
   const notice =
     query.created === "1" ? "Category created." : query.saved === "1" ? "Changes saved." : undefined;
   const suberror = typeof query.suberror === "string" ? query.suberror : undefined;
+  // A failed save redirects back here with the typed values as prev_* params,
+  // layered over the persisted category so unsaved edits are not lost.
+  const prev = prevStringValues(query);
   const imageKey = category.imageMediaId
     ? (
         await getDb()
@@ -48,13 +52,13 @@ export default async function EditCategoryPage({
           mode="edit"
           category={{
             id: category.id,
-            name: category.name,
-            slug: category.slug,
-            kind: category.kind,
-            tagline: category.tagline,
-            description: category.description,
-            sortOrder: category.sortOrder,
-            isActive: category.isActive,
+            name: prevString(prev?.name, category.name),
+            slug: prevString(prev?.slug, category.slug),
+            kind: prev?.kind === "services" ? "services" : prev?.kind === "products" ? "products" : category.kind,
+            tagline: prevOptionalString(prev?.tagline, category.tagline),
+            description: prevOptionalString(prev?.description, category.description),
+            sortOrder: prevInt(prev?.sortOrder, category.sortOrder, 0, 100_000)!,
+            isActive: prevBool(prev?.isActive, category.isActive),
             isSystem: category.isSystem,
           }}
           subcategories={(await listSubcategoriesForAdmin(category.id)).map((sub) => ({ id: sub.id, name: sub.name }))}

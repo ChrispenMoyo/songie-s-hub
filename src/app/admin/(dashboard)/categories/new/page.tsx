@@ -1,3 +1,4 @@
+import { prevBool, prevInt, prevOptionalString, prevString, prevStringValues } from "@/lib/server/form-restore";
 import { CategoryForm } from "../category-form";
 
 export const dynamic = "force-dynamic";
@@ -12,6 +13,8 @@ export default async function NewCategoryPage({
   for (const [key, value] of Object.entries(query)) {
     if (key.startsWith("err_") && typeof value === "string") errors[key.slice(4)] = value;
   }
+  // A failed save redirects back here with the typed values as prev_* params.
+  const prev = prevStringValues(query);
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -20,13 +23,13 @@ export default async function NewCategoryPage({
         <CategoryForm
           mode="create"
           category={{
-            name: "",
-            slug: "",
-            kind: "products",
-            tagline: null,
-            description: null,
-            sortOrder: 10,
-            isActive: true,
+            name: prevString(prev?.name, ""),
+            slug: prevString(prev?.slug, ""),
+            kind: prev?.kind === "services" ? "services" : "products",
+            tagline: prevOptionalString(prev?.tagline, null),
+            description: prevOptionalString(prev?.description, null),
+            sortOrder: prevInt(prev?.sortOrder, 10, 0, 100_000)!,
+            isActive: prevBool(prev?.isActive, true),
             isSystem: false,
           }}
           subcategories={[]}

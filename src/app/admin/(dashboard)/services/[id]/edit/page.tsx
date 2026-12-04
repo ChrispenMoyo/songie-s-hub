@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { getServiceById, listServiceImagesForAdmin } from "@/lib/server/services";
+import { prevBool, prevInt, prevOptionalString, prevPriceCents, prevString, prevStringValues } from "@/lib/server/form-restore";
 import { ServiceForm } from "../../service-form";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +26,9 @@ export default async function EditServicePage({
   }
   const notice =
     query.created === "1" ? "Service created." : query.saved === "1" ? "Changes saved." : undefined;
+  // A failed save redirects back here with the typed values as prev_* params,
+  // layered over the persisted service so unsaved edits are not lost.
+  const prev = prevStringValues(query);
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -34,18 +38,18 @@ export default async function EditServicePage({
         <ServiceForm
           values={{
             id: service.id,
-            name: service.name,
-            slug: service.slug,
-            shortDescription: service.shortDescription,
-            description: service.description,
-            startingPriceCents: service.startingPriceCents,
-            currency: service.currency,
-            priceLabel: service.priceLabel,
-            terms: service.terms,
-            isActive: service.isActive,
-            sortOrder: service.sortOrder,
-            metaTitle: service.metaTitle,
-            metaDescription: service.metaDescription,
+            name: prevString(prev?.name, service.name),
+            slug: prevString(prev?.slug, service.slug),
+            shortDescription: prevOptionalString(prev?.shortDescription, service.shortDescription),
+            description: prevOptionalString(prev?.description, service.description),
+            startingPriceCents: prevPriceCents(prev?.startingPrice, service.startingPriceCents),
+            currency: prevString(prev?.currency, service.currency),
+            priceLabel: prevOptionalString(prev?.priceLabel, service.priceLabel),
+            terms: prevOptionalString(prev?.terms, service.terms),
+            isActive: prevBool(prev?.isActive, service.isActive),
+            sortOrder: prevInt(prev?.sortOrder, service.sortOrder, 0, 100_000)!,
+            metaTitle: prevOptionalString(prev?.metaTitle, service.metaTitle),
+            metaDescription: prevOptionalString(prev?.metaDescription, service.metaDescription),
             images: (await listServiceImagesForAdmin(service.id)).map((image) => ({
               mediaId: image.mediaId,
               storageKey: image.storageKey,

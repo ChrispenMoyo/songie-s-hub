@@ -16,6 +16,7 @@ import { centsToInput } from "../money";
 import { slugify, findAvailableSlug } from "../slug";
 import { FormReader, type FieldErrors } from "../validation/form";
 import { hasApprovedPrimaryImage, summarizeProductImages } from "./image-readiness";
+import { deleteMediaIfUnused } from "./media";
 
 /* ────────────────────────────────────────────────────────────────
  *  Slug helpers
@@ -361,7 +362,19 @@ export async function updateProduct(
 }
 
 export async function deleteProduct(productId: number): Promise<void> {
-  await getDb().delete(products).where(eq(products.id, productId));
+  const db = getDb();
+  const linked = await db
+    .select({ mediaId: productImages.mediaId })
+    .from(productImages)
+    .where(eq(productImages.productId, productId));
+  await db.delete(products).where(eq(products.id, productId));
+  // The cascade removed this product's gallery rows. Any of its images that
+  // are now referenced nowhere are deleted with their stored files by the
+  // shared helper — media still used by other products, services, categories
+  // or brand settings is kept.
+  for (const row of linked) {
+    await deleteMediaIfUnused(row.mediaId);
+  }
 }
 
 /**

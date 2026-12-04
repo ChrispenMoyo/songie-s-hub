@@ -157,12 +157,22 @@ export default async function AdminOrdersPage({
                   Save
                 </button>
               </form>
-              <form action={deleteEnquiryAction} className="mt-2">
-                <input type="hidden" name="id" value={row.id} />
-                <button type="submit" className="text-xs font-semibold text-danger hover:underline">
-                  Delete this record
-                </button>
-              </form>
+              {/* Two-step, JS-free confirmation for the destructive delete. */}
+              <details className="mt-2">
+                <summary className="inline-block cursor-pointer list-none text-xs font-semibold text-danger hover:underline">
+                  Delete this record…
+                </summary>
+                <form action={deleteEnquiryAction} className="mt-1.5 flex flex-wrap items-center gap-2 rounded-lg border border-danger/30 bg-danger-soft/50 px-3 py-2">
+                  <input type="hidden" name="id" value={row.id} />
+                  <span className="text-xs text-danger">
+                    Permanently delete {row.reference}
+                    {row.customerName ? ` — ${row.customerName}` : ""}? This cannot be undone.
+                  </span>
+                  <button type="submit" className="min-h-8 rounded-lg bg-danger px-3 text-xs font-semibold text-white hover:bg-danger/90">
+                    Yes, delete it
+                  </button>
+                </form>
+              </details>
             </article>
           ))}
         </div>

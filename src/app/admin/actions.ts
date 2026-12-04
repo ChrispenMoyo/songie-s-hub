@@ -84,9 +84,25 @@ export async function createProductAction(formData: FormData): Promise<void> {
   }
   const safe = parsed;
   const requestedPublish = safe.values.isActive;
-  const uploads = await uploadsFor(formData, "images");
-  const productId = await createProduct(safe, uploads);
+  let productId: number;
+  try {
+    const uploads = await uploadsFor(formData, "images");
+    productId = await createProduct(safe, uploads);
+  } catch (error) {
+    if (error instanceof AppError) {
+      // e.g. a rejected file type/size — back to the form with everything
+      // the admin typed still in place.
+      redirectWithErrors("/admin/products/new", { _form: error.message }, formData);
+    }
+    throw error;
+  }
   refreshStorefront();
+  // New products always save as a draft (publishing requires an approved
+  // primary image, which cannot exist yet) — tell the owner why.
+  if (requestedPublish) {
+    redirect(`/admin/products/${productId}/edit?created=1&blocked=1`);
+  }
+  redirect(`/admin/products/${productId}/edit?created=1`);
   // New products always save as a draft (publishing requires an approved
   // primary image, which cannot exist yet) — tell the owner why.
   if (requestedPublish) {
@@ -270,8 +286,16 @@ export async function createServiceAction(formData: FormData): Promise<void> {
   if (isFieldErrors(parsed)) {
     redirectWithErrors("/admin/services/new", parsed, formData);
   }
-  const uploads = await uploadsFor(formData, "images");
-  const serviceId = await createService(parsed, uploads);
+  let serviceId: number;
+  try {
+    const uploads = await uploadsFor(formData, "images");
+    serviceId = await createService(parsed, uploads);
+  } catch (error) {
+    if (error instanceof AppError) {
+      redirectWithErrors("/admin/services/new", { _form: error.message }, formData);
+    }
+    throw error;
+  }
   refreshStorefront();
   redirect(`/admin/services/${serviceId}/edit?created=1`);
 }
@@ -355,8 +379,15 @@ export async function uploadMediaAction(formData: FormData): Promise<void> {
   await requireAdmin();
   const files = filesFrom(formData, "files");
   const alt = String(formData.get("altText") ?? "").slice(0, 300);
-  for (const file of files) {
-    await uploadImage(file, { altText: alt });
+  try {
+    for (const file of files) {
+      await uploadImage(file, { altText: alt });
+    }
+  } catch (error) {
+    if (error instanceof AppError) {
+      redirect(`/admin/media?error=${encodeURIComponent(error.message)}`);
+    }
+    throw error;
   }
   revalidatePath("/admin/media");
   redirect(`/admin/media?uploaded=${files.length}`);

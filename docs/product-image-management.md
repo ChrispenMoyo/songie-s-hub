@@ -83,4 +83,9 @@ Never take images from a brand's website (e.g. Amity's) without written permissi
 | See what needs attention | Dashboard readiness panel, or Products → Images filter |
 | Delete an unused image from the library | **Admin → Media** (only works when nothing references it) |
 
+Deleting a whole product (via its confirmation page) also removes that
+product's gallery images from the library — unless another product,
+service, category or the store logo still uses them. Removing an image
+from a product without deleting it always keeps the file in the library.
+
 *A pre-change backup of your data is kept at `data/backups/2026-11-29-pre-image-approval/`.*

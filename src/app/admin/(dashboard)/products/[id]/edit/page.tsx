@@ -8,7 +8,11 @@ import { getProductById } from "@/lib/server/catalogue-queries";
 import { getDb } from "@/lib/db";
 import { productOptionValues, productOptions } from "@/lib/db/schema";
 import { asc, eq, inArray } from "drizzle-orm";
+import { prevBool, prevInt, prevOptionalString, prevPriceCents, prevString, prevStringValues } from "@/lib/server/form-restore";
+import type { ProductAvailability } from "@/lib/constants";
 import { ProductForm } from "../../product-form";
+
+const AVAILABILITIES: ProductAvailability[] = ["in_stock", "out_of_stock", "pre_order", "enquire"];
 
 export const dynamic = "force-dynamic";
 
@@ -82,6 +86,14 @@ export default async function EditProductPage({
           ? "Changes saved."
           : undefined;
 
+  // A failed save redirects back here with the typed values as prev_* params,
+  // layered over the persisted product so unsaved edits are not lost.
+  const prev = prevStringValues(query);
+  const availabilityRaw = prev?.availability;
+  const availability = AVAILABILITIES.includes(availabilityRaw as ProductAvailability)
+    ? (availabilityRaw as ProductAvailability)
+    : product.availability;
+
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -94,24 +106,30 @@ export default async function EditProductPage({
         <ProductForm
           values={{
             id: product.id,
-            name: product.name,
-            slug: product.slug,
-            sku: product.sku,
-            shortDescription: product.shortDescription,
-            description: product.description,
-            categoryId: product.categoryId,
-            subcategoryId: product.subcategoryId,
-            brand: product.brand,
-            priceCents: product.priceCents,
-            currency: product.currency,
-            compareAtPriceCents: product.compareAtPriceCents,
-            availability: product.availability,
-            stockQuantity: product.stockQuantity,
-            isFeatured: product.isFeatured,
-            isActive: product.isActive,
-            sortOrder: product.sortOrder,
-            metaTitle: product.metaTitle,
-            metaDescription: product.metaDescription,
+            name: prevString(prev?.name, product.name),
+            slug: prevString(prev?.slug, product.slug),
+            sku: prevOptionalString(prev?.sku, product.sku),
+            shortDescription: prevOptionalString(prev?.shortDescription, product.shortDescription),
+            description: prevOptionalString(prev?.description, product.description),
+            categoryId: prevInt(prev?.categoryId, product.categoryId, 1, Number.MAX_SAFE_INTEGER)!,
+            subcategoryId:
+              prev?.subcategoryId !== undefined
+                ? prevInt(prev.subcategoryId, null, 1, Number.MAX_SAFE_INTEGER)
+                : product.subcategoryId,
+            brand: prevOptionalString(prev?.brand, product.brand),
+            priceCents: prevPriceCents(prev?.price, product.priceCents),
+            currency: prevString(prev?.currency, product.currency),
+            compareAtPriceCents: prevPriceCents(prev?.compareAtPrice, product.compareAtPriceCents),
+            availability,
+            stockQuantity:
+              prev?.stockQuantity !== undefined
+                ? prevInt(prev.stockQuantity, null, 0, 1_000_000)
+                : product.stockQuantity,
+            isFeatured: prevBool(prev?.isFeatured, product.isFeatured),
+            isActive: prevBool(prev?.isActive, product.isActive),
+            sortOrder: prevInt(prev?.sortOrder, product.sortOrder, 0, 100_000)!,
+            metaTitle: prevOptionalString(prev?.metaTitle, product.metaTitle),
+            metaDescription: prevOptionalString(prev?.metaDescription, product.metaDescription),
             optionsSyntax,
             images: images.map((image) => ({
               mediaId: image.mediaId,

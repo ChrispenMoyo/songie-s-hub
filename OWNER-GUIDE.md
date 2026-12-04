@@ -147,7 +147,9 @@ from the design-services pages are saved the same way.
   (`data/media`).
 - **Images**: once uploaded, an image stays in the **Media library** even after
   you remove it from a product — reuse it freely. Deleting from the library
-  only works when nothing uses it any more.
+  only works when nothing uses it any more. Deleting a whole product also
+  cleans up its images automatically, but only those no other product,
+  service, category or the store logo still uses.
 - **Account recovery**: admin accounts are managed from the server with the
   `admin:create` / `admin:reset-password` commands (see the README's Scripts
   table). There is deliberately no "forgot password" link on the public site.
