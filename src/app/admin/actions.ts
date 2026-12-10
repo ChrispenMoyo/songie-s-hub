@@ -82,12 +82,10 @@ export async function createProductAction(formData: FormData): Promise<void> {
   if (isFieldErrors(parsed)) {
     redirectWithErrors("/admin/products/new", parsed, formData);
   }
-  const safe = parsed;
-  const requestedPublish = safe.values.isActive;
   let productId: number;
   try {
     const uploads = await uploadsFor(formData, "images");
-    productId = await createProduct(safe, uploads);
+    productId = await createProduct(parsed, uploads);
   } catch (error) {
     if (error instanceof AppError) {
       // e.g. a rejected file type/size — back to the form with everything
@@ -97,17 +95,6 @@ export async function createProductAction(formData: FormData): Promise<void> {
     throw error;
   }
   refreshStorefront();
-  // New products always save as a draft (publishing requires an approved
-  // primary image, which cannot exist yet) — tell the owner why.
-  if (requestedPublish) {
-    redirect(`/admin/products/${productId}/edit?created=1&blocked=1`);
-  }
-  redirect(`/admin/products/${productId}/edit?created=1`);
-  // New products always save as a draft (publishing requires an approved
-  // primary image, which cannot exist yet) — tell the owner why.
-  if (requestedPublish) {
-    redirect(`/admin/products/${productId}/edit?created=1&blocked=1`);
-  }
   redirect(`/admin/products/${productId}/edit?created=1`);
 }
 

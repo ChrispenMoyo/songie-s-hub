@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { createProductAction, setProductImageStatusAction, updateProductAction } from "@/app/admin/actions";
+import { createProductAction, updateProductAction } from "@/app/admin/actions";
 import type { FieldErrors } from "@/lib/validation/form";
-import type { ProductAvailability, ProductImageStatus } from "@/lib/constants";
+import type { ProductAvailability } from "@/lib/constants";
 import { centsToInput } from "@/lib/money";
 import { formatOptionsSyntax } from "@/lib/server/catalogue-admin";
 import { inputClasses, labelClasses } from "@/components/ui";
@@ -10,9 +10,7 @@ import { UploadPreview } from "./upload-preview";
 export interface ProductFormValues {
   id?: number;
   name: string;
-  slug: string;
   sku: string | null;
-  shortDescription: string | null;
   description: string | null;
   categoryId: number;
   subcategoryId: number | null;
@@ -28,16 +26,10 @@ export interface ProductFormValues {
   metaTitle: string | null;
   metaDescription: string | null;
   optionsSyntax: string;
-  images: { mediaId: number; url: string; altText: string | null; sortOrder: number; approvalStatus: ProductImageStatus }[];
+  images: { mediaId: number; url: string; altText: string | null; sortOrder: number }[];
 }
 
-export function ProductForm({
-  values,
-  categories,
-  subcategories,
-  errors,
-  notice,
-}: {
+export function ProductForm({ values, categories, subcategories, errors, notice }: {
   values: ProductFormValues;
   categories: { id: number; name: string }[];
   subcategories: { id: number; name: string; categoryId: number }[];
@@ -46,12 +38,8 @@ export function ProductForm({
 }) {
   const isEdit = values.id !== undefined;
   const relevantSubcategories = subcategories.filter((sub) => sub.categoryId === values.categoryId);
-  // Mirrors the server rule: the first image in gallery order is the primary.
-  const primaryImage = [...values.images].sort((a, b) => a.sortOrder - b.sortOrder)[0];
-  const hasApprovedPrimary = primaryImage?.approvalStatus === "approved";
 
   return (
-    <>
     <form action={isEdit ? updateProductAction : createProductAction} className="space-y-6" encType="multipart/form-data">
       {isEdit && <input type="hidden" name="id" value={values.id} />}
 
@@ -80,21 +68,12 @@ export function ProductForm({
                 required
                 maxLength={120}
               />
-              <TextField
-                label="Link (slug)"
-                name="slug"
-                value={values.slug}
-                error={errors?.slug}
-                hint="Leave empty to generate from the name. Changing it on an existing product keeps the old link working."
-                prefix="/products/"
-              />
               <div className="grid gap-4 sm:grid-cols-2">
-                <TextField label="Short descriptor" name="shortDescription" value={values.shortDescription ?? ""} error={errors?.shortDescription} maxLength={300} hint="One line shown under the name on cards." />
                 <TextField label="Brand" name="brand" value={values.brand ?? ""} error={errors?.brand} maxLength={60} hint="e.g. Amity, Sparkle — optional." />
               </div>
               <div>
                 <label htmlFor="description" className={labelClasses}>
-                  Full description
+                  Description
                 </label>
                 <textarea
                   id="description"
@@ -120,7 +99,7 @@ export function ProductForm({
                 inputMode="decimal"
                 value={values.priceCents === null ? "" : centsToInput(values.priceCents)}
                 error={errors?.price}
-                hint="Leave empty for “Contact for price”."
+                hint="Leave empty for Contact for price"
                 prefix={values.currency === "USD" ? "US$" : values.currency}
               />
               <TextField
@@ -137,7 +116,7 @@ export function ProductForm({
             </div>
           </fieldset>
 
-          {/* Options */}
+          {/* Options & variants */}
           <fieldset className="rounded-(--radius-card) border border-border bg-surface p-5 shadow-(--shadow-card)">
             <legend className="px-1 text-sm font-bold text-primary-strong">Options &amp; variants</legend>
             <label htmlFor="options" className="block text-sm text-text-muted">
@@ -155,7 +134,7 @@ export function ProductForm({
             />
             {errors?.options && <p role="alert" className="mt-1 text-sm text-danger">{errors.options}</p>}
             <p className="mt-2 text-xs text-text-muted">
-              A single value (like “Scent: Lavender”) is shown as a spec. Multiple values become choices for the customer, and the values
+              A single value (like "Scent: Lavender") is shown as a spec. Multiple values become choices for the customer, and the values
               also power the shop&apos;s attribute filters.
             </p>
           </fieldset>
@@ -165,8 +144,7 @@ export function ProductForm({
             <legend className="px-1 text-sm font-bold text-primary-strong">Images</legend>
             {values.images.length === 0 && (
               <p className="mb-3 rounded-lg bg-warning-soft px-3 py-2 text-sm font-medium text-warning">
-                No images yet — this product can stay a draft, but it cannot be published until a photo of
-                the exact product is uploaded and approved.
+                No images yet — upload photos to show the product.
               </p>
             )}
             {values.images.length > 0 && (
@@ -198,77 +176,74 @@ export function ProductForm({
                         Remove
                       </label>
                     </div>
-                    <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-                      <ImageStatusBadge status={image.approvalStatus} />
-                      {isEdit && (
-                        <span className="flex flex-wrap gap-1.5">
-                          {image.approvalStatus !== "approved" && (
-                            <button
-                              type="submit"
-                              form={`image-verdict-${values.id}-${image.mediaId}`}
-                              name="status"
-                              value="approved"
-                              className="rounded-lg border border-success/40 bg-success-soft px-2.5 py-1.5 text-xs font-semibold text-success hover:border-success"
-                            >
-                              Approve
-                            </button>
-                          )}
-                          {image.approvalStatus !== "rejected" && (
-                            <button
-                              type="submit"
-                              form={`image-verdict-${values.id}-${image.mediaId}`}
-                              name="status"
-                              value="rejected"
-                              className="rounded-lg border border-danger/40 bg-danger-soft px-2.5 py-1.5 text-xs font-semibold text-danger hover:border-danger"
-                            >
-                              Reject
-                            </button>
-                          )}
-                          {image.approvalStatus !== "replacement_needed" && (
-                            <button
-                              type="submit"
-                              form={`image-verdict-${values.id}-${image.mediaId}`}
-                              name="status"
-                              value="replacement_needed"
-                              className="rounded-lg border border-warning/40 bg-warning-soft px-2.5 py-1.5 text-xs font-semibold text-warning hover:border-warning"
-                            >
-                              Needs replacement
-                            </button>
-                          )}
-                          {image.approvalStatus !== "pending_review" && (
-                            <button
-                              type="submit"
-                              form={`image-verdict-${values.id}-${image.mediaId}`}
-                              name="status"
-                              value="pending_review"
-                              className="rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-text-muted hover:border-muted hover:text-text"
-                            >
-                              Back to review
-                            </button>
-                          )}
-                        </span>
-                      )}
-                    </div>
                   </li>
                 ))}
               </ul>
             )}
-            <UploadPreview currentPrimaryUrl={primaryImage?.url ?? null} />
+            <UploadPreview />
             <p className="mt-2 text-xs text-text-muted">
               JPG, PNG, WebP, AVIF or GIF up to 10 MB each. Images are resized and converted to WebP automatically. Lower sort order = earlier
-              in the gallery; the first image is the card image. Every upload starts as <strong>Needs approval</strong> — approve it once you
-              have checked it shows the exact product.
+              in the gallery; the first image is the card image.
             </p>
           </fieldset>
 
-          {/* SEO */}
+          {/* Inventory & status */}
           <fieldset className="rounded-(--radius-card) border border-border bg-surface p-5 shadow-(--shadow-card)">
-            <legend className="px-1 text-sm font-bold text-primary-strong">Search engine listing</legend>
+            <legend className="px-1 text-sm font-bold text-primary-strong">Inventory &amp; status</legend>
             <div className="space-y-4">
-              <TextField label="Meta title" name="metaTitle" value={values.metaTitle ?? ""} error={errors?.metaTitle} maxLength={70} hint="Defaults to the product name." />
-              <TextField label="Meta description" name="metaDescription" value={values.metaDescription ?? ""} error={errors?.metaDescription} maxLength={200} hint="Shown under the title in search results." />
+              <div>
+                <label htmlFor="availability" className={labelClasses}>
+                  Availability
+                </label>
+                <select id="availability" name="availability" defaultValue={values.availability} className={`${inputClasses} mt-1.5`}>
+                  <option value="in_stock">In stock</option>
+                  <option value="out_of_stock">Out of stock</option>
+                  <option value="pre_order">Pre-order</option>
+                  <option value="enquire">Enquire</option>
+                </select>
+                {errors?.availability && <p role="alert" className="mt-1 text-sm text-danger">{errors.availability}</p>}
+              </div>
+              <TextField
+                label="Stock quantity"
+                name="stockQuantity"
+                type="number"
+                value={values.stockQuantity === null ? "" : String(values.stockQuantity)}
+                error={errors?.stockQuantity}
+                hint="Leave empty if you do not track stock for this item."
+              />
+              <label className="flex items-start gap-2.5 text-sm text-text">
+                <input type="checkbox" name="isActive" defaultChecked={values.isActive} className="mt-0.5 h-4 w-4 accent-[#142b4a]" />
+                <span>
+                  <span className="font-semibold text-text">Published</span>
+                  <span className="block text-xs text-text-muted">
+                    Visible in the shop. Uncheck to hide without deleting.
+                  </span>
+                </span>
+              </label>
+              <label className="flex items-start gap-2.5 text-sm text-text">
+                <input type="checkbox" name="isFeatured" defaultChecked={values.isFeatured} className="mt-0.5 h-4 w-4 accent-[#142b4a]" />
+                <span>
+                  <span className="font-semibold text-text">Featured</span>
+                  <span className="block text-xs text-text-muted">Eligible for the homepage featured sections.</span>
+                </span>
+              </label>
             </div>
           </fieldset>
+
+          <div className="flex flex-col gap-2.5">
+            <button
+              type="submit"
+              className="min-h-12 rounded-lg bg-primary font-semibold text-white hover:bg-primary-strong"
+            >
+              {isEdit ? "Save changes" : "Create product"}
+            </button>
+            <Link
+              href="/admin/products"
+              className="flex min-h-11 items-center justify-center rounded-lg border border-border text-sm font-semibold text-text-muted hover:border-muted hover:text-text"
+            >
+              Cancel
+            </Link>
+          </div>
         </div>
 
         {/* Sidebar: organisation */}
@@ -307,99 +282,9 @@ export function ProductForm({
               <TextField label="Display order" name="sortOrder" type="number" value={String(values.sortOrder)} error={errors?.sortOrder} hint="Lower numbers appear first." />
             </div>
           </fieldset>
-
-          <fieldset className="rounded-(--radius-card) border border-border bg-surface p-5 shadow-(--shadow-card)">
-            <legend className="px-1 text-sm font-bold text-primary-strong">Inventory &amp; status</legend>
-            <div className="space-y-4">
-              <div>
-                <label htmlFor="availability" className={labelClasses}>
-                  Availability
-                </label>
-                <select id="availability" name="availability" defaultValue={values.availability} className={`${inputClasses} mt-1.5`}>
-                  <option value="in_stock">In stock</option>
-                  <option value="out_of_stock">Out of stock</option>
-                  <option value="pre_order">Pre-order</option>
-                  <option value="enquire">Enquire</option>
-                </select>
-              </div>
-              <TextField
-                label="Stock quantity"
-                name="stockQuantity"
-                type="number"
-                value={values.stockQuantity === null ? "" : String(values.stockQuantity)}
-                error={errors?.stockQuantity}
-                hint="Leave empty if you do not track stock for this item."
-              />
-              <label className="flex items-start gap-2.5 text-sm text-text">
-                <input type="checkbox" name="isActive" defaultChecked={values.isActive} className="mt-0.5 h-4 w-4 accent-[#142b4a]" />
-                <span>
-                  <span className="font-semibold text-text">Published</span>
-                  <span className="block text-xs text-text-muted">
-                    Visible in the shop. Uncheck to hide without deleting.
-                    {!values.isActive && !hasApprovedPrimary && (
-                      <span className="mt-1 block font-medium text-warning">
-                        Publishing needs an approved primary image first — approve the main photo above.
-                      </span>
-                    )}
-                  </span>
-                </span>
-              </label>
-              <label className="flex items-start gap-2.5 text-sm text-text">
-                <input type="checkbox" name="isFeatured" defaultChecked={values.isFeatured} className="mt-0.5 h-4 w-4 accent-[#142b4a]" />
-                <span>
-                  <span className="font-semibold text-text">Featured</span>
-                  <span className="block text-xs text-text-muted">Eligible for the homepage featured sections.</span>
-                </span>
-              </label>
-            </div>
-          </fieldset>
-
-          <div className="flex flex-col gap-2.5">
-            <button
-              type="submit"
-              className="min-h-12 rounded-lg bg-primary font-semibold text-white hover:bg-primary-strong"
-            >
-              {isEdit ? "Save changes" : "Create product"}
-            </button>
-            <Link
-              href="/admin/products"
-              className="flex min-h-11 items-center justify-center rounded-lg border border-border text-sm font-semibold text-text-muted hover:border-muted hover:text-text"
-            >
-              Cancel
-            </Link>
-          </div>
         </div>
       </div>
     </form>
-
-    {/* Hidden per-image verdict forms, OUTSIDE the main form (nested forms
-        are invalid HTML). The Approve/Reject buttons above reference these
-        by `form` id, so a verdict submits on its own without saving the
-        whole product form. */}
-    {isEdit &&
-      values.images.map((image) => (
-        <form key={image.mediaId} id={`image-verdict-${values.id}-${image.mediaId}`} action={setProductImageStatusAction} className="hidden">
-          <input type="hidden" name="productId" value={values.id} />
-          <input type="hidden" name="mediaId" value={image.mediaId} />
-        </form>
-      ))}
-    </>
-  );
-}
-
-/** Small status chip shown on each image row. */
-function ImageStatusBadge({ status }: { status: ProductImageStatus }) {
-  const config: Record<ProductImageStatus, { label: string; className: string }> = {
-    approved: { label: "Approved", className: "border-success/40 bg-success-soft text-success" },
-    pending_review: { label: "Needs approval", className: "border-warning/40 bg-warning-soft text-warning" },
-    rejected: { label: "Rejected", className: "border-danger/40 bg-danger-soft text-danger" },
-    replacement_needed: { label: "Replace", className: "border-warning/40 bg-warning-soft text-warning" },
-  };
-  const { label, className } = config[status];
-  return (
-    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${className}`}>
-      {label}
-    </span>
   );
 }
 

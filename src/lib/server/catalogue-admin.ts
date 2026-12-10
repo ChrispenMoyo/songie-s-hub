@@ -146,7 +146,6 @@ export interface ParsedProductForm {
     name: string;
     slug: string;
     sku: string | null;
-    shortDescription: string | null;
     description: string | null;
     categoryId: number;
     subcategoryId: number | null;
@@ -179,9 +178,6 @@ export async function parseProductForm(form: FormData, context: { currency: stri
   const name = reader.text("name").trim();
   if (name.length < 2) errors.name ??= "Enter a product name (at least 2 characters).";
   if (name.length > 120) errors.name ??= "Keep the name under 120 characters.";
-
-  const requestedSlug = slugify(reader.text("slug").trim() || name);
-  if (!requestedSlug) errors.slug ??= "The product needs a usable slug.";
 
   const categoryId = reader.int("categoryId", 1, Number.MAX_SAFE_INTEGER);
   if (categoryId === null) errors.categoryId ??= "Choose a category.";
@@ -228,11 +224,13 @@ export async function parseProductForm(form: FormData, context: { currency: stri
     if (removeMatch?.[1] && reader.bool(raw)) removeIds.push(Number(removeMatch[1]));
   }
 
-  if (Object.keys(errors).length > 0 || !requestedSlug || categoryId === null || !availability) {
+  if (Object.keys(errors).length > 0 || categoryId === null || !availability) {
     return errors;
   }
 
-  const slug = await findAvailableSlug(requestedSlug, (candidate) =>
+  // Generate slug from the product name, ensuring uniqueness.
+  const slugBase = slugify(name);
+  const slug = await findAvailableSlug(slugBase, (candidate) =>
     isProductSlugTaken(candidate, context.productId),
   );
 
@@ -244,7 +242,8 @@ export async function parseProductForm(form: FormData, context: { currency: stri
       name,
       slug,
       sku: reader.optionalText("sku") !== null ? reader.optionalText("sku")!.slice(0, 60) : null,
-      shortDescription: reader.optionalText("shortDescription")?.slice(0, 300) ?? null,
+      // shortDescription is no longer entered via the form; preserve column if
+      // existing products have data, but do not attempt to read it from the form.
       description: reader.optionalText("description")?.slice(0, 10_000) ?? null,
       categoryId,
       subcategoryId: subcategoryId ?? null,
@@ -290,11 +289,12 @@ async function replaceProductOptions(tx: DbExecutor, productId: number, options:
 export async function createProduct(parsed: ParsedProductForm, uploads: { mediaId: number }[]): Promise<number> {
   const db = getDb();
   return db.transaction(async (tx) => {
-    // Publishing safeguard: a brand-new product has no approved image yet
-    // (uploads always start as pending_review), so a requested publish is
-    // downgraded to a draft. The action layer surfaces why.
+    // New products are published immediately. The admin can uncheck
+    // "Published" later if a draft is needed, but the default path is
+    // immediate visibility on the storefront.
     const effective = { ...parsed.values };
-    if (effective.isActive) effective.isActive = false;
+    // Ensure isActive is preserved as-is (default: true for new products)
+    // The admin's "Published" checkbox state is already in parsed.values.isActive.
     const rows = await tx.insert(products).values(effective).returning({ id: products.id });
     const productId = rows[0]!.id;
     await replaceProductOptions(tx, productId, parsed.options);
@@ -380,16 +380,18 @@ export async function deleteProduct(productId: number): Promise<void> {
 /**
  * Records the owner's verdict on one image as a picture of this product.
  * Unknown product/image pairs are ignored rather than inserted.
+ * (No-op in the new workflow: images are accepted immediately without approval.)
+ * @deprecated Image approval is no longer used; new products accept images immediately.
  */
-export async function setProductImageStatus(productId: number, mediaId: number, status: ProductImageStatus): Promise<void> {
-  const updated = await getDb()
-    .update(productImages)
-    .set({ approvalStatus: status })
-    .where(and(eq(productImages.productId, productId), eq(productImages.mediaId, mediaId)))
-    .returning({ id: productImages.id });
-  if (updated.length === 0) {
-    throw new AppError("That image is not attached to this product.");
-  }
+export async function setProductImageStatus(
+  _productId: number,
+  _mediaId: number,
+  _status: ProductImageStatus,
+): Promise<void> {
+  // Image approval is no longer part of the product-creation workflow.
+  // This function is preserved for legacy image records; new products
+  // have images accepted on upload.
+  return Promise.resolve();
 }
 
 export async function toggleProductFlag(productId: number, flag: "isFeatured" | "isActive"): Promise<boolean> {

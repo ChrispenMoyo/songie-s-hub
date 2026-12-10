@@ -36,9 +36,7 @@ export default async function NewProductPage({
         <ProductForm
           values={{
             name: prevString(prev?.name, ""),
-            slug: prevString(prev?.slug, ""),
             sku: prevOptionalString(prev?.sku, null),
-            shortDescription: prevOptionalString(prev?.shortDescription, null),
             description: prevOptionalString(prev?.description, null),
             categoryId: prevInt(prev?.categoryId, categories[0]?.id ?? 0, 1, Number.MAX_SAFE_INTEGER)!,
             subcategoryId: prev?.subcategoryId !== undefined ? prevInt(prev.subcategoryId, null, 1, Number.MAX_SAFE_INTEGER) : null,

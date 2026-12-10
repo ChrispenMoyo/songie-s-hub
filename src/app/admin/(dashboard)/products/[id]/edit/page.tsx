@@ -107,9 +107,7 @@ export default async function EditProductPage({
           values={{
             id: product.id,
             name: prevString(prev?.name, product.name),
-            slug: prevString(prev?.slug, product.slug),
             sku: prevOptionalString(prev?.sku, product.sku),
-            shortDescription: prevOptionalString(prev?.shortDescription, product.shortDescription),
             description: prevOptionalString(prev?.description, product.description),
             categoryId: prevInt(prev?.categoryId, product.categoryId, 1, Number.MAX_SAFE_INTEGER)!,
             subcategoryId:
